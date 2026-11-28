@@ -6706,8 +6706,12 @@ func greeting() string {
     def test_annotation_deletion_preserves_other_unsaved_changes(self):
         editor = self.launch(self.root)
         self.keys(editor, "<Tab>5GiKeep saved<Esc>:w<CR>")
+        self.wait_for(editor, "s.composer == nil")
         self.keys(editor, "17GiDelete saved<Esc>:w<CR>")
-        self.keys(editor, "9GiSaved draft<Esc>:q<CR>:ReviewSave<CR>")
+        self.wait_for(editor, "s.composer == nil")
+        self.keys(editor, "9GiSaved draft<Esc>:q<CR>")
+        self.wait_for(editor, "s.composer == nil")
+        self.keys(editor, ":ReviewSave<CR>")
         saved_note = self.lua(editor, "return s.comments[1]")
         self.lua(editor, """
             r.add_comment(s.comments[1], 'Unsaved keep edit', s.comments[1].id)
@@ -11664,9 +11668,9 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
         self.assertNotEqual(other_job, local_job)
         self.assertEqual(6, split_count(editor))
         self.keys(editor, "<Esc>:worktree switch main<CR>:ho<CR>")
-        self.assertEqual(local_job, editor.current.buffer.vars["terminal_job_id"])
+        self.wait_for(editor, f"vim.b.terminal_job_id == {local_job}")
         self.keys(editor, "<Esc>:worktree switch other<CR>:ho<CR>")
-        self.assertEqual(other_job, editor.current.buffer.vars["terminal_job_id"])
+        self.wait_for(editor, f"vim.b.terminal_job_id == {other_job}")
         self.assertEqual(
             2,
             len(log.read_text().splitlines()),
@@ -11692,7 +11696,7 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
         self.assertEqual(pane, editor.current.window.handle)
         self.assertEqual("session-c", self.lua(editor, "return s.harness.session"))
         self.keys(editor, "<Esc>:ho<CR>1<CR>")
-        self.assertEqual(other_job, editor.current.buffer.vars["terminal_job_id"])
+        self.wait_for(editor, f"vim.b.terminal_job_id == {other_job}")
         self.assertEqual("session-c", self.lua(editor, "return s.harness.session"))
         # The list's o opens its highlighted row, rather than toggling connection
         # or reopening the currently selected default. Reuse the same pane/jobs.
@@ -11710,7 +11714,7 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
         self.assertIn("session-c", editor.current.line)
         self.assertIn("session-b", open_rows()[0])
         self.keys(editor, "o")
-        self.assertEqual(third_job, editor.current.buffer.vars["terminal_job_id"])
+        self.wait_for(editor, f"vim.b.terminal_job_id == {third_job}")
         self.assertEqual(pane, editor.current.window.handle)
         self.assertEqual("session-c", self.lua(editor, "return s.harness.session"))
         self.assertIsNone(
@@ -11724,16 +11728,16 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
         self.assertEqual("none", self.lua(editor, "return s.harness.name"))
         self.assertEqual(1, len(open_rows()))
         self.keys(editor, "o")
-        self.assertEqual(third_job, editor.current.buffer.vars["terminal_job_id"])
+        self.wait_for(editor, f"vim.b.terminal_job_id == {third_job}")
         self.keys(editor, "<Esc>:hl<CR>jo")
-        self.assertEqual(other_job, editor.current.buffer.vars["terminal_job_id"])
+        self.wait_for(editor, f"vim.b.terminal_job_id == {other_job}")
         self.assertEqual(pane, editor.current.window.handle)
         self.assertEqual(
             1, self.lua(editor, "return #require('rediff.connections').connected()")
         )
         self.assertEqual(3, len(log.read_text().splitlines()))
         self.keys(editor, "<Esc>:hl<CR>o")
-        self.assertEqual(local_job, editor.current.buffer.vars["terminal_job_id"])
+        self.wait_for(editor, f"vim.b.terminal_job_id == {local_job}")
         self.assertEqual(pane, editor.current.window.handle)
         self.assertEqual(self.root, editor.funcs.getcwd())
         self.assertEqual("none", self.lua(editor, "return s.harness.name"))
