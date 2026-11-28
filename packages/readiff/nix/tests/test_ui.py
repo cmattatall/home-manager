@@ -11233,6 +11233,49 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
             pump(editor)
             log.unlink()
 
+    def test_harness_click_from_neovim_control_reaches_tui(self):
+        import sys
+
+        log = Path(self.directory.name, "mouse-input")
+        fixture = """
+import os, sys, tty
+tty.setraw(0)
+os.write(1, b'\\x1b[?1000h\\x1b[?1006h')
+os.write(1, b'LIVE TUI READY')
+with open(sys.argv[1], 'ab', buffering=0) as log:
+    while True:
+        data = os.read(0, 1024)
+        if not data: break
+        log.write(data)
+"""
+        editor = self.launch(self.root)
+        editor.options["mousetime"] = 0
+        editor.exec_lua(
+            "require('rediff.harness').launch(require('rediff.review').state.root, ...)",
+            [sys.executable, "-u", "-c", fixture, str(log)],
+        )
+        self.wait_for(
+            editor,
+            "table.concat(vim.api.nvim_buf_get_lines(0,0,-1,false),'\\n'):find('LIVE TUI READY',1,true) ~= nil",
+        )
+        harness_win = editor.current.window.handle
+        row, col = editor.api.win_get_position(harness_win)
+        for focus in ("<Esc>", "<D-w>p"):
+            self.keys(editor, focus)
+            self.assertNotEqual("t", editor.api.get_mode()["mode"], focus)
+            before = log.read_bytes()
+            editor.api.input_mouse("left", "press", "", 0, row + 3, col + 6)
+            editor.api.input_mouse("left", "release", "", 0, row + 3, col + 6)
+            pump(editor)
+            # The winbar takes the window's first row, so grid row + 3 is TUI row 3.
+            self.assertEqual(
+                b"\x1b[<0;7;3M\x1b[<0;7;3m", log.read_bytes()[len(before) :], focus
+            )
+            self.assertEqual(harness_win, editor.current.window.handle, focus)
+            self.assertEqual("t", editor.api.get_mode()["mode"], focus)
+        self.lua(editor, "require('rediff.harness').stop(s.root)")
+        pump(editor)
+
     def test_harness_terminal_pane_reuses_process_across_layouts_and_reviews(self):
         binary = Path(self.directory.name, "bin")
         binary.mkdir()

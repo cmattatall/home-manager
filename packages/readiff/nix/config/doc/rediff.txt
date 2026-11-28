@@ -668,6 +668,9 @@ sending Escape to the harness. Repeated Escape does not interrupt the agent.
 With the harness pane focused, the mouse wheel scrolls the harness UI in both
 input and Terminal-Normal modes, provided the harness enables mouse reporting.
 Scrolling in Terminal-Normal mode leaves Neovim in control; i still resumes input.
+A left click on a running harness resumes input and sends the click to the
+harness, even from another pane or Terminal-Normal mode. Use it for clickable
+harness controls, such as Amp's "click to manage" cards.
 Use Cmd-W then an arrow to switch panes, or i to resume harness input. In Amp panes,
 Ctrl-L sends Escape to dismiss menus, pickers, and dialogs, in both input and
 Terminal-Normal modes without changing modes. Press Ctrl-L twice to interrupt

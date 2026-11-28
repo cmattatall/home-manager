@@ -1447,6 +1447,25 @@ function M.setup()
 			end
 		end,
 	})
+	-- Neovim forwards clicks to a terminal only in Terminal mode. Clicking the
+	-- harness from another pane or after Esc would otherwise only focus it,
+	-- leaving TUI controls such as Amp's "click to manage" cards unreachable.
+	-- Global because the click usually starts in another pane's buffer.
+	vim.keymap.set("n", "<LeftMouse>", function()
+		local mouse = vim.fn.getmousepos()
+		if mouse.winid == 0 or mouse.line == 0 then
+			return "<LeftMouse>"
+		end
+
+		local buf = api.nvim_win_get_buf(mouse.winid)
+		local root, job = vim.b[buf].rediff_harness_root, vim.b[buf].terminal_job_id
+		local harness_is_running = root and jobs[root] and jobs[root][job]
+		if not harness_is_running then
+			return "<LeftMouse>"
+		end
+
+		return "<LeftMouse>i<LeftMouse>"
+	end, { expr = true, desc = "Forward clicks on a running harness to its TUI" })
 	api.nvim_create_user_command("Harness", function(opts)
 		if opening then
 			return
