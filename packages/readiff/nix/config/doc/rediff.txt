@@ -872,6 +872,10 @@ provide go or cargo/rustc on PATH. Nix supplies Rust standard-library sources;
 set RUST_SRC_PATH to use sources matching a different project toolchain.
 The Nix server automatically fetches missing flake inputs. A statusline spinner
 shows "Fetching flake inputs" while it works; editing remains available.
+On Linux with a systemd user manager, all of your readiff language servers
+share one memory limit of half the machine's RAM, across every readiff
+instance. A server that would exceed it is stopped, so a large repository
+cannot exhaust the host's memory. Elsewhere, servers run without this limit.
 Configure your terminal to send Option+Enter as Alt/Meta+Enter; use gd if it
 sends plain Enter instead. Insert-mode editing is unchanged.
 
