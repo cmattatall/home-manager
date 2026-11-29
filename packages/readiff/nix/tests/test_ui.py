@@ -12337,6 +12337,53 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
         )
         self.assertEqual(["removed.lua", "renamed.lua"], entries)
 
+    def test_difftastic_highlights_only_lines_changed_inside_yaml_block_scalar(self):
+        path = Path(self.root, "workflow.yml")
+        before = [
+            "jobs:",
+            "  build:",
+            "    steps:",
+            "      - name: Build guest",
+            "        run: |",
+            '          guest_base=$(nix build --print-out-paths \\',
+            "            'path:./cortex#guest.base')",
+            "          ./scripts/build.sh \\",
+            '            --guest-base "$guest_base" \\',
+            '            --revision "$GITHUB_SHA"',
+            "      - name: Attest",
+        ]
+        inserted_line = "            --accept-flake-config \\"
+        after = before[:6] + [inserted_line] + before[6:]
+        path.write_text("\n".join(before) + "\n")
+        subprocess.run(["git", "-C", self.root, "add", "--", "workflow.yml"], check=True)
+        path.write_text("\n".join(after) + "\n")
+        editor = self.launch(self.root)
+        self.lua(
+            editor,
+            'for i,e in ipairs(s.entries) do if e.path=="workflow.yml" and e.group=="unstaged" then r.show(i); break end end',
+        )
+
+        def highlighted_rows(buffer):
+            marks = self.lua(
+                editor,
+                f'return vim.api.nvim_buf_get_extmarks(s.{buffer}, vim.api.nvim_get_namespaces()["rediff.difftastic"], 0, -1, {{}})',
+            )
+            return sorted({mark[1] for mark in marks})
+
+        inserted_row = after.index(inserted_line)
+        for layout in ("split", "merged"):
+            with self.subTest(layout=layout):
+                self.lua(editor, f"r.view('{layout}')")
+                self.assertTrue(
+                    self.lua(
+                        editor,
+                        'return vim.wait(5000, function() return s.diff_engine=="difftastic" end)',
+                    )
+                )
+                self.assertEqual([inserted_row], highlighted_rows("new_buf"))
+                if layout == "split":
+                    self.assertEqual([], highlighted_rows("old_buf"))
+
     def test_difftastic_unicode_whitespace_and_merged(self):
         path = Path(self.root, "syntax.lua")
         prefix = 'local label = "🌲"; return '

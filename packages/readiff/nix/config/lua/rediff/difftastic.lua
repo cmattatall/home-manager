@@ -58,15 +58,29 @@ function M.highlight(s, snapshot)
 			then
 				return -- The pinned tool's JSON is experimental; retain a usable text diff on failure.
 			end
+			-- Difftastic treats some multi-line values, such as YAML block
+			-- scalars, as one string. One edited line then marks every line
+			-- of the value as changed, including lines whose text is identical.
+			local function changed_by_text_diff(side, line_number)
+				local line = line_number + 1
+				for _, change in ipairs(s.diff.changes) do
+					local range = change[side]
+					if line >= range.start_line and line < range.end_line then
+						return true
+					end
+				end
+				return false
+			end
+
 			local spans = {}
 			for _, chunk in ipairs(diff.chunks or {}) do
 				for _, pair in ipairs(chunk) do
 					for _, side in ipairs({
-						{ "lhs", s.old_buf, "CodeDiffCharDelete" },
-						{ "rhs", s.new_buf, "CodeDiffCharInsert" },
+						{ "lhs", s.old_buf, "CodeDiffCharDelete", "original" },
+						{ "rhs", s.new_buf, "CodeDiffCharInsert", "modified" },
 					}) do
 						local line = pair[side[1]]
-						if line then
+						if line and changed_by_text_diff(side[4], line.line_number) then
 							for _, change in ipairs(line.changes) do
 								table.insert(spans, { side[2], line.line_number, change.start, change["end"], side[3] })
 							end
