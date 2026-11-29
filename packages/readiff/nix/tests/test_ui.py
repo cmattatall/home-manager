@@ -8165,11 +8165,54 @@ func greeting() string {
             "added.txt": ("A", 0x4ADE80),
             "plan.md": ("U", 0x4ADE80),
         }
+
+        def wait_until_tree_stops_rendering(quiet_seconds=0.5, timeout=8):
+            # Neo-tree can still be finishing a refresh queued after startup,
+            # and a refresh that overlaps an expansion loses that expansion.
+            # It has no idle signal, so wait until renders stop.
+            deadline = time.monotonic() + timeout
+            render_count = self.lua(editor, "return vim.b.changedtick")
+            quiet_since = time.monotonic()
+            while time.monotonic() - quiet_since < quiet_seconds:
+                self.assertLess(time.monotonic(), deadline, "Explorer kept rendering")
+                pump(editor)
+                latest_render_count = self.lua(editor, "return vim.b.changedtick")
+                if latest_render_count != render_count:
+                    render_count = latest_render_count
+                    quiet_since = time.monotonic()
+
         for phase in ("collapsed", "expanded", "theme reload"):
             if phase == "expanded":
-                for name in ("modified-dir", "new-dir"):
-                    self.assertGreater(editor.funcs.search(name, "w"), 0)
-                    self.keys(editor, "<CR>")
+                wait_until_tree_stops_rendering()
+                # Tree renders after an expansion restore the cursor saved
+                # before it, so a later search and <CR> could open the wrong
+                # row. Select and open each directory in one call, which is
+                # what <CR> runs, then wait for its asynchronous scan.
+                tree_text = "table.concat(vim.api.nvim_buf_get_lines(0,0,-1,false),'\\n')"
+                for directory, child_with_marker in (
+                    ("modified-dir", "changed%.txt[^\\n]*M"),
+                    ("new-dir", "brand%-new%.txt[^\\n]*U"),
+                ):
+                    opened = editor.exec_lua(
+                        """
+                        local directory = ...
+                        local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+                        for row, line in ipairs(lines) do
+                            if line:find(directory, 1, true) then
+                                vim.api.nvim_win_set_cursor(0, {row, 0})
+                                local state = require('neo-tree.sources.manager').get_state_for_window()
+                                require('neo-tree.sources.filesystem.commands').open(state)
+                                return true
+                            end
+                        end
+                        return false
+                        """,
+                        directory,
+                    )
+                    self.assertTrue(opened, directory)
+                    self.wait_for(
+                        editor, f"{tree_text}:match('{child_with_marker}') ~= nil"
+                    )
                 expected.update(
                     {
                         "changed.txt": ("M", 0xFACC15),
@@ -8187,9 +8230,14 @@ func greeting() string {
                 with self.subTest(phase=phase, name=name):
                     row = next(i for i, line in enumerate(lines, 1) if name in line)
                     self.assertRegex(lines[row - 1], rf"\s{marker}(?:\s|$)")
-                    self.keys(editor, f"{row}G")
+                    # A filesystem scan that finishes after startup re-renders
+                    # the tree and restores the cursor position saved before
+                    # it. Move, redraw, and read in one call so the cell shows
+                    # this row with the cursor on it.
                     cell = self.lua(
                         editor,
+                        f"vim.api.nvim_win_set_cursor(0,{{{row},0}}); "
+                        "vim.cmd.redraw(); "
                         "local line=vim.api.nvim_get_current_line(); "
                         "local col=line:find('%s[AMU]%s')+1; "
                         f"local p=vim.fn.screenpos(0,{row},col); "
