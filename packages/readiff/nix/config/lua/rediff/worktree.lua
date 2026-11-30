@@ -26,6 +26,13 @@ function M.list()
 	return entries
 end
 
+local function assert_no_other_editor(path)
+	local owner_pid = review.lock_owner_pid(path)
+	if owner_pid then
+		error(string.format("Review of %s is open in another readiff (PID %d). Leave Review there first.", path, owner_pid), 0)
+	end
+end
+
 local function can_leave()
 	local s = review.state
 	assert(not s or not s.composer, "Save or close the annotation before switching worktrees")
@@ -51,11 +58,7 @@ function M.switch(target)
 		return
 	end
 	git.entries(path) -- Reject conflicts/unavailable worktrees before closing anything.
-	local lock = feedback.directory(path) .. "/editor.lock"
-	if vim.fn.filereadable(lock) == 1 then
-		local pid = tonumber(vim.fn.readfile(lock)[1])
-		assert(pid and not vim.uv.kill(pid, 0), "Another editor owns this review: " .. path)
-	end
+	assert_no_other_editor(path)
 	local old = review.state
 	local previous_tab = api.nvim_get_current_tabpage()
 	if old then
@@ -129,14 +132,7 @@ function M.delete(target)
 	assert(not entry.locked, "Worktree is locked: " .. path)
 	assert(not entry.bare and not entry.prunable, "Worktree is not available: " .. path)
 	assert(not feedback.busy(path), "Wait for feedback delivery before deleting this worktree")
-	local lock = feedback.directory(path) .. "/editor.lock"
-	if vim.fn.filereadable(lock) == 1 then
-		local pid = tonumber(vim.fn.readfile(lock)[1])
-		assert(
-			pid and (pid == vim.uv.os_getpid() or not vim.uv.kill(pid, 0)),
-			"Another editor owns this review: " .. path
-		)
-	end
+	assert_no_other_editor(path)
 	local buffers = {}
 	for _, buf in ipairs(api.nvim_list_bufs()) do
 		if vim.bo[buf].buftype == "" and inside(api.nvim_buf_get_name(buf), path) then

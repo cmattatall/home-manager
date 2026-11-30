@@ -7845,9 +7845,23 @@ func greeting() string {
         )
         locked = self.launch(self.root)
         self.assertTrue(self.lua(locked, "return s == nil"))
-        self.assertIn(
-            "Another editor owns", self.lua(locked, "return vim.g.startup_notice")
+        notice = self.lua(locked, "return vim.g.startup_notice")
+        self.assertIn("open in another readiff", notice)
+        self.assertIn(":ReviewTakeOver", notice)
+        # Taking over asks the owner to save and leave, then opens Review here.
+        self.keys(editor, "<Tab>5GiHanded over<Esc>:w<CR>")
+        self.wait_for(editor, "s.composer == nil")
+        self.keys(locked, ":ReviewTakeOver<CR>")
+        self.wait_for(locked, "r.active() ~= nil")
+        self.wait_for(editor, "r.state == nil")
+        self.assertIn("took over", self.lua(editor, "return vim.g.startup_notice"))
+        self.assertEqual(
+            ["Handed over"],
+            self.lua(locked, "return vim.tbl_map(function(note) return note.text end, s.comments)"),
         )
+        self.keys(editor, ":ReviewTakeOver<CR>")
+        self.wait_for(editor, "r.active() ~= nil")
+        self.wait_for(locked, "r.state == nil")
         self.keys(editor, " q")
         self.wait_for(editor, 'vim.bo.filetype == "neo-tree"')
         self.assertEqual(
@@ -7873,6 +7887,13 @@ func greeting() string {
         self.assertTrue(
             self.lua(outside, "return s == nil and #vim.api.nvim_list_wins() == 1")
         )
+        # A lock without a PID, as a failed write leaves it, does not block Review.
+        review_directory = editor.exec_lua(
+            "return require('rediff.feedback').directory(...)", self.root
+        )
+        Path(review_directory, "editor.lock").write_text("")
+        recovered = self.launch(self.root)
+        self.assertTrue(self.lua(recovered, "return r.active() ~= nil"))
 
     def test_path_copy_menu_and_keyboard_shortcuts(self):
         nested = Path(self.root, "nested dir")
@@ -11837,7 +11858,7 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
         self.lua(editor, "require('rediff.harness').get(s.root)")
         # A second editor has a live review lock for this otherwise clean checkout.
         other = self.launch(str(target))
-        rejected("Another editor owns")
+        rejected("open in another readiff")
         self.lua(other, "r.leave()")
         buf = editor.exec_lua(
             "local b=vim.fn.bufadd(...); vim.fn.bufload(b); return b", str(tracked)

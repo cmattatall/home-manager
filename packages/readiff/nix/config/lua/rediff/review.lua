@@ -189,14 +189,17 @@ local function save(s)
 	})
 end
 
-function M.save_review()
-	local s = M.active() or require("rediff.annotations").context()
-	local notes = s or M.notes(git.root())
-	if s and s.composer then
-		s.draft.text = table.concat(api.nvim_buf_get_lines(s.composer, 0, -1, false), "\n")
+local function save_locally(notes)
+	if notes.composer then
+		notes.draft.text = table.concat(api.nvim_buf_get_lines(notes.composer, 0, -1, false), "\n")
 	end
 	storage.changed(notes)
 	storage.save(notes)
+end
+
+function M.save_review()
+	local s = M.active() or require("rediff.annotations").context()
+	save_locally(s or M.notes(git.root()))
 	notify("Review saved locally")
 end
 
@@ -2223,6 +2226,126 @@ function M.next_comment(direction)
 	M.jump_comment(s.comments[(index - 1 + direction) % #s.comments + 1])
 end
 
+-- editor.lock holds the owning editor's PID and RPC server address, one per line.
+local function lock_path(directory)
+	return directory .. "/editor.lock"
+end
+
+local function read_lock(directory)
+	local lock = lock_path(directory)
+	if vim.fn.filereadable(lock) == 0 then
+		return nil
+	end
+	local lines = vim.fn.readfile(lock)
+	return { pid = tonumber(lines[1]), server = lines[2] or "" }
+end
+
+-- Returns the lock of another running readiff that has this review open. A
+-- lock without a PID, from an exited editor, or naming a server that no longer
+-- answers is stale and does not block Review.
+local function live_lock_owner(directory)
+	local owner = read_lock(directory)
+	if not owner or not owner.pid or owner.pid == vim.uv.os_getpid() then
+		return nil
+	end
+	if not vim.uv.kill(owner.pid, 0) then
+		return nil
+	end
+	if owner.server ~= "" then
+		local connected, channel = pcall(vim.fn.sockconnect, "pipe", owner.server, { rpc = true })
+		if not connected or channel == 0 then
+			return nil
+		end
+		vim.fn.chanclose(channel)
+	end
+	return owner
+end
+
+local function owned_elsewhere_message(owner)
+	return string.format(
+		"Review is open in another readiff (PID %d). Leave Review there, or run :ReviewTakeOver to close it there and open it here.",
+		owner.pid
+	)
+end
+
+local function acquire_lock(directory)
+	local owner = live_lock_owner(directory)
+	if owner then
+		error(owned_elsewhere_message(owner), 0)
+	end
+
+	local lock = lock_path(directory)
+	vim.uv.fs_unlink(lock)
+
+	local pid = vim.uv.os_getpid()
+	local contents = pid .. "\n" .. vim.v.servername .. "\n"
+	local staged = lock .. "." .. pid
+	local fd, write_error = vim.uv.fs_open(staged, "w", 384)
+	local written
+	if fd then
+		written, write_error = vim.uv.fs_write(fd, contents, 0)
+		vim.uv.fs_close(fd)
+	end
+	if written ~= #contents then
+		vim.uv.fs_unlink(staged)
+		error("Could not create the Review lock in " .. directory .. ": " .. tostring(write_error), 0)
+	end
+
+	-- Linking the complete file into place means no editor reads a partial lock.
+	local linked = vim.uv.fs_link(staged, lock)
+	vim.uv.fs_unlink(staged)
+	if not linked then
+		error("Another readiff opened this Review at the same moment. Run :Review to try again.", 0)
+	end
+end
+
+-- Another readiff runs this over RPC when :ReviewTakeOver asks for the lock.
+function M.hand_over(lock)
+	local s = M.state
+	if s and lock_path(s.directory) == lock then
+		save_locally(s)
+		M.leave()
+	else
+		vim.uv.fs_unlink(lock)
+	end
+	notify("Another readiff took over this Review. Notes were saved locally.", vim.log.levels.WARN)
+end
+
+function M.lock_owner_pid(root)
+	local owner = live_lock_owner(feedback.directory(root))
+	return owner and owner.pid
+end
+
+function M.take_over()
+	local root = M.state and M.state.root or git.root()
+	local directory = feedback.directory(root)
+	local owner = live_lock_owner(directory)
+	if owner then
+		local unreachable = string.format("readiff (PID %d) cannot be reached. Quit that editor, then run :Review.", owner.pid)
+		assert(owner.server ~= "", unreachable)
+		local connected, channel = pcall(vim.fn.sockconnect, "pipe", owner.server, { rpc = true })
+		assert(connected and channel ~= 0, unreachable)
+
+		-- A notification keeps this editor responsive if the owner is busy.
+		vim.rpcnotify(
+			channel,
+			"nvim_exec_lua",
+			"require('rediff.review').hand_over(...)",
+			{ lock_path(directory) }
+		)
+		local released = vim.wait(5000, function()
+			local current = read_lock(directory)
+			return not current or current.pid ~= owner.pid
+		end, 100)
+		vim.fn.chanclose(channel)
+		assert(
+			released,
+			string.format("readiff (PID %d) did not close its Review. Quit that editor, then run :Review.", owner.pid)
+		)
+	end
+	M.open(root)
+end
+
 function M.leave()
 	local s = state()
 	close_file_filter(s)
@@ -2291,15 +2414,7 @@ function M.open(root, comparison)
 	end
 	local target = harness.get(root).target
 	local directory = feedback.directory(root)
-	local lock = directory .. "/editor.lock"
-	if vim.fn.filereadable(lock) == 1 then
-		local pid = tonumber(vim.fn.readfile(lock)[1])
-		assert(pid and not vim.uv.kill(pid, 0), "Another editor owns this review: " .. lock)
-		assert(vim.uv.fs_unlink(lock))
-	end
-	local fd = assert(vim.uv.fs_open(lock, "wx", 384), "Review already open in another editor")
-	vim.uv.fs_write(fd, tostring(vim.uv.os_getpid()), 0)
-	vim.uv.fs_close(fd)
+	acquire_lock(directory)
 	local pending = M.notes(root)
 	local s = {
 		root = root,
@@ -2839,6 +2954,7 @@ function M.setup()
 	local commands = {
 		Review = M.open,
 		ReviewLeave = M.leave,
+		ReviewTakeOver = M.take_over,
 		ReviewSave = M.save_review,
 		ReviewRefresh = M.refresh,
 		ReviewComments = M.list_comments,

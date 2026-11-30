@@ -908,6 +908,8 @@ Scripts use uppercase names below. Typed aliases: :harness = :Harness,
 :focus = :Focus, :fs = :Focus staged, :fu = :Focus unstaged.
 
   :Review / :ReviewLeave       Enter worktree Review / leave Review
+  :ReviewTakeOver             Close this worktree's Review in another readiff
+                              (it saves notes first) and open it here
   :Git diff [BASE [TARGET]]   Compare two refs, picking missing endpoints
   :Git base [BASE|reset]      Change/pick comparison base, or return to Review
   :Git comparison            Show refs, commit IDs, checkout, and harness

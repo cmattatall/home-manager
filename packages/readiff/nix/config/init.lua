@@ -347,7 +347,7 @@ vim.keymap.set("n", "<leader>r", function()
 	if review.active() then
 		review.leave()
 	else
-		review.open()
+		vim.cmd.Review()
 	end
 end, { desc = "Toggle Review workspace" })
 vim.keymap.set("n", "<leader>E", function()
