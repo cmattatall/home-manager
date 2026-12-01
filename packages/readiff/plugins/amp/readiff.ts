@@ -51,7 +51,7 @@ type Activity = {
 }
 type Connection = { server: Server; directory: string; descriptor: string; root: string; activity: Activity }
 type TranscriptBoundary = { full: boolean; ids: Set<ThreadMessageID> }
-type Outcome = { content: string; result: Promise<TranscriptBoundary>; confirmed: boolean }
+type Outcome = { content: string; result: Promise<TranscriptBoundary[]>; confirmed: boolean }
 
 const HEARTBEAT_MS = 15_000
 const MAX_STREAM_BUFFER = 64 * 1024
@@ -359,24 +359,28 @@ export default async function readiffPlugin(amp: PluginAPI): Promise<void> {
           content,
           confirmed: false,
           result: (async () => {
-            let full = true
-            let messages = await target.messages({ full, from: 'end', limit: 20, roles: ['user'] })
-            // Amp CLI execution can expose only the current transcript.
-            if (messages.length === 0) {
-              full = false
-              messages = await target.messages({ full, from: 'end', limit: 20, roles: ['user'] })
+            // Amp CLI can return an empty or stale full history, so check the current
+            // transcript too. An empty full history sets no boundary, because older
+            // messages could appear in it later.
+            const boundaries: TranscriptBoundary[] = []
+            for (const full of [true, false]) {
+              const messages = await target.messages({ full, from: 'end', limit: 20, roles: ['user'] })
+              if (full && messages.length === 0) continue
+              boundaries.push({ full, ids: new Set(messages.map(message => message.id)) })
             }
-            const before = { full, ids: new Set(messages.map(message => message.id)) }
             await target.appendUserMessage({ type: 'user-message', content }, { steer: true })
-            return before
+            return boundaries
           })(),
         }
         if (!previous) outcomes.set(id, outcome)
         try {
-          const before = await outcome.result
+          const boundaries = await outcome.result
           // appendUserMessage can resolve while feedback is only queued. Never
           // let that alone clear editor notes. Retries inspect, never re-append.
-          if (!outcome.confirmed && await containsFeedback(target, content, before)) outcome.confirmed = true
+          for (const before of boundaries) {
+            if (outcome.confirmed) break
+            if (await containsFeedback(target, content, before)) outcome.confirmed = true
+          }
           if (!outcome.confirmed) {
             response.writeHead(202).end('feedback is not yet visible in the target thread; retry the same submission to check delivery')
             return

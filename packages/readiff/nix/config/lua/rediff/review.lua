@@ -1928,7 +1928,7 @@ function M.submit(retry)
 	end
 	local comments = feedback.unsent(s.root, s.comments)
 	if #comments == 0 then
-		notify("Saved notes are already queued for delivery")
+		notify("These notes are waiting for the harness to confirm delivery. Check :Harness status.")
 		return
 	end
 	local argv = harness.command(s.root)

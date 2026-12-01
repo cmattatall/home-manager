@@ -535,6 +535,21 @@ for (const fullHistory of [true, false]) {
   })
 }
 
+test('delivery is confirmed from the current transcript when full history stops updating', async (t) => {
+  const f = fakeAmp()
+  await plugin(f.amp)
+  t.after(() => Promise.all(f.disposers.map((dispose) => dispose())))
+  const c = await connect(f, 'T-stale')
+  const thread = f.threads.get('T-stale')
+  f.messages.get(thread.id)!.push([{ type: 'user-message', content: 'Earlier request' }])
+
+  const readCurrentTranscript = thread.messages
+  const staleFullHistory = await readCurrentTranscript({ limit: 20 })
+  thread.messages = async (options: any = {}) => options.full ? staleFullHistory : readCurrentTranscript(options)
+
+  assert.equal((await post(c.descriptor, { id: 'stale', content: 'Check this annotation' })).status, 204)
+})
+
 test('session start registers silently, probes authenticate, and disconnect stays disabled', async (t) => {
   const f = fakeAmp(); await plugin(f.amp)
   t.after(() => Promise.all(f.disposers.map((dispose) => dispose())))
