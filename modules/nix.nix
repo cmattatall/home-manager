@@ -7,6 +7,8 @@
           nativeBuildInputs = [
             pkgs.python3
             pkgs.nix
+            pkgs.bash
+            pkgs.jq
           ];
         }
         ''
@@ -17,5 +19,6 @@
 
   flake.modules.homeManager.default = { pkgs, ... }: {
     home.packages = [ (pkgs.callPackage ../packages/nix-github-auth/package.nix { }) ];
+    programs.direnv.stdlib = builtins.readFile ../packages/nix-github-auth/direnv.sh;
   };
 }

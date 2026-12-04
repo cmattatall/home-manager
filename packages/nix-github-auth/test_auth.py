@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -165,6 +166,66 @@ class AuthenticationTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Nix is using different authentication", result.stderr)
         self.assertNotIn("environment_credential", result.stdout + result.stderr)
+
+    def test_direnv_authentication_preserves_other_hosts_and_caller_environment(self):
+        self.configuration.write_text(
+            "access-tokens = gitlab.com=other_credential github.com=saved_credential\n"
+        )
+        script = textwrap.dedent("""\
+            source "$1"
+            use() {
+                nix --extra-experimental-features nix-command config show --json
+            }
+            use_github_flake path:./nix || exit "$?"
+            python3 -c 'import json, os; print(json.dumps(dict(os.environ)))'
+        """)
+        configurations = (
+            None,
+            "max-jobs = 3\nextra-access-tokens = example.test=environment_credential",
+        )
+        for configuration in configurations:
+            with self.subTest(configuration=configuration):
+                environment = dict(self.environment)
+                if configuration is None:
+                    environment.pop("NIX_CONFIG")
+                else:
+                    environment["NIX_CONFIG"] = configuration
+                result = subprocess.run(
+                    ["bash", "-c", script, "bash", str(SCRIPT.with_name("direnv.sh"))],
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                settings, exported = map(json.loads, result.stdout.splitlines())
+                expected_tokens = {
+                    "github.com": "test_first_credential",
+                    "gitlab.com": "other_credential",
+                }
+                if configuration is not None:
+                    expected_tokens["example.test"] = "environment_credential"
+                    self.assertEqual(settings["max-jobs"]["value"], 3)
+                self.assertEqual(settings["access-tokens"]["value"], expected_tokens)
+                self.assertEqual(exported.get("NIX_CONFIG"), configuration)
+                exported.pop("TEST_TOKEN")
+                self.assertNotIn("test_first_credential", json.dumps(exported))
+
+    def test_direnv_authentication_propagates_login_and_flake_failures(self):
+        script = textwrap.dedent("""\
+            source "$1"
+            use() { return 9; }
+            use_github_flake path:./nix
+        """)
+        for login_exit, expected_exit in ((7, 7), (0, 9)):
+            with self.subTest(login_exit=login_exit):
+                result = subprocess.run(
+                    ["bash", "-c", script, "bash", str(SCRIPT.with_name("direnv.sh"))],
+                    env={**self.environment, "TEST_GH_EXIT": str(login_exit)},
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, expected_exit, result.stderr)
+                self.assertNotIn("test_first_credential", result.stdout + result.stderr)
 
 
 if __name__ == "__main__":
