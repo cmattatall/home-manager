@@ -257,8 +257,17 @@ they clear.
 
 For **oh-my-pi**, enable `programs.harnesses.omp.enable` to install the CLI.
 Separately, enable `programs.rediff.ompPlugin.enable` or run
-`:harness install omp` to install the rediff extension. Start OMP (or run
-`/restart` in an existing session), then `:harness connect omp` in rediff.
+`:harness install omp` to install rediff, desloppify, and the `stacked-prs` skill.
+Start OMP (or run `/restart` in an existing session), then
+`:harness connect omp` in rediff.
+
+OMP provides `/rediff-connect`, `/rediff-disconnect`,
+`/rediff-branch-split-propose [scope]`, `/rediff-branch-split-push [scope]`, and
+`/desloppify [scope]`. The branch and cleanup commands use the same guidance and
+approval boundaries described above for Amp. Desloppify supplies your coding
+preferences on every request. “Stacked PR” and “stacked PRs” prompts request the
+skill in OMP too. The installer honors `OMP_PROFILE`, `PI_PROFILE`,
+`PI_CONFIG_DIR`, and `PI_CODING_AGENT_DIR`. Home Manager manages the default profile.
 
 Amp, oh-my-pi, Claude Code, and custom feedback receivers are supported. Agent selection,
 authentication, and sending feedback are explicit actions, not installation steps.

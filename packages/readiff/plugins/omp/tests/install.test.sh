@@ -12,7 +12,14 @@ mkdir -p "$temporary/bin"
 printf '#!/bin/sh\necho omp was started >&2\nexit 99\n' > "$temporary/bin/omp"
 chmod +x "$temporary/bin/omp"
 export PATH="$temporary/bin:$PATH"
-installed() { cmp "$source_dir/rediff.ts" "$1/rediff.ts"; }
+installed() {
+    cmp "$source_dir/rediff.ts" "$1/rediff.ts"
+    cmp "$source_dir/desloppify.ts" "$1/desloppify.ts"
+    for name in desloppify branch-split; do
+        cmp "$source_dir/../shared/$name.ts" "$1/../shared/$name.ts"
+    done
+    cmp "$source_dir/../amp/skills/stacked-prs/SKILL.md" "$1/../skills/stacked-prs/SKILL.md"
+}
 
 output=$(bash "$installer")
 installed "$extensions"
@@ -20,11 +27,29 @@ python3 -c 'import os, sys; assert os.stat(sys.argv[1]).st_mode & 0o777 == 0o644
 grep -q '/restart' <<<"$output"
 grep -q ':harness connect omp' <<<"$output"
 grep -q "Installed $extensions/rediff.ts" <<<"$output"
-test "$(ls -A "$extensions")" = rediff.ts # No temporary file is left behind.
+test "$(ls -A "$extensions")" = $'desloppify.ts\nrediff.ts'
 printf 'another extension\n' > "$extensions/other.ts"
 bash "$installer" >/dev/null
 installed "$extensions"
 test "$(cat "$extensions/other.ts")" = 'another extension'
+
+for path in "$extensions/desloppify.ts" "$extensions/../shared/branch-split.ts" \
+    "$extensions/../skills/stacked-prs/SKILL.md"; do
+    mv "$path" "$temporary/saved"
+    ln -s "$temporary/missing" "$path"
+    if bash "$installer" 2>/dev/null; then echo "Unexpected symlink replacement: $path"; exit 1; fi
+    test -L "$path"
+    rm "$path"
+    mv "$temporary/saved" "$path"
+done
+for directory in "$extensions/../shared" "$extensions/../skills/stacked-prs"; do
+    mv "$directory" "$temporary/saved-directory"
+    ln -s "$temporary/saved-directory" "$directory"
+    if bash "$installer" 2>/dev/null; then echo "Unexpected directory symlink replacement: $directory"; exit 1; fi
+    test -L "$directory"
+    rm "$directory"
+    mv "$temporary/saved-directory" "$directory"
+done
 
 # PI_CODING_AGENT_DIR replaces the agent directory (default profile only), resolved like path.resolve.
 PI_CODING_AGENT_DIR="$temporary/custom agent" bash "$installer" >/dev/null

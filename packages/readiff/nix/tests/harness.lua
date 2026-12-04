@@ -24,7 +24,9 @@ return function(root, equal, fails, keys)
 		equal(
 			true,
 			(message:find("readiff.ts", 1, true) ~= nil and message:find("desloppify.ts", 1, true) ~= nil)
-				or message:find("oh-my-pi", 1, true) ~= nil,
+				or (message:find("rediff.ts", 1, true) ~= nil
+					and message:find("desloppify.ts", 1, true) ~= nil
+					and message:find("stacked-prs", 1, true) ~= nil),
 			"Confirmation names the installed plugins"
 		)
 		equal(2, default, "Plugin installation defaults to cancel")
@@ -81,6 +83,16 @@ return function(root, equal, fails, keys)
 			vim.fn.readfile(vim.env.REDIFF_RUNTIME .. "/omp/rediff.ts"),
 			vim.fn.readfile(omp_plugin),
 			"OMP extension is bundled"
+		)
+		equal(
+			vim.fn.readfile(vim.env.REDIFF_RUNTIME .. "/omp/desloppify.ts"),
+			vim.fn.readfile(install_home .. "/.omp/agent/extensions/desloppify.ts"),
+			"OMP cleanup extension is bundled"
+		)
+		equal(
+			vim.fn.readfile(vim.env.REDIFF_RUNTIME .. "/amp/skills/stacked-prs/SKILL.md"),
+			vim.fn.readfile(install_home .. "/.omp/agent/skills/stacked-prs/SKILL.md"),
+			"OMP stacked PR skill is bundled"
 		)
 		equal(true, notices[1]:find("/restart", 1, true) ~= nil, "OMP restart is explicit, not sent to an agent")
 	end, debug.traceback)

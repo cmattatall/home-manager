@@ -19,7 +19,7 @@ const baseEnv = { PATH: process.env.PATH ?? '', TERM: 'dumb', NO_COLOR: '1' }
 const probeHome = mkdtempSync(join(tmpdir(), 'rediff-omp-version-'))
 const version = spawnSync(bin, ['--version'], { encoding: 'utf8', env: { ...baseEnv, HOME: probeHome } })
 rmSync(probeHome, { recursive: true, force: true })
-const extension = fileURLToPath(new URL('../rediff.ts', import.meta.url))
+const installer = fileURLToPath(new URL('../install.sh', import.meta.url))
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 // Loopback stays reachable for the extension's listener; everything else is refused.
 const sandbox = process.platform === 'darwin' && spawnSync('/usr/bin/sandbox-exec', ['-n', 'no-network', '/usr/bin/true']).status === 0
@@ -53,8 +53,11 @@ test('a real omp RPC session registers, reports activity, follows session switch
     '        name: Offline smoke model',
     '',
   ].join('\n'))
-  const argv = [bin, '--mode', 'rpc', '--no-session', '--no-extensions', '--no-skills', '--no-rules', '--no-lsp',
-    '--no-title', '--model', 'rediff-smoke/offline', '-e', extension]
+  await exec('bash', [installer], {
+    env: { ...baseEnv, HOME: home, PI_CODING_AGENT_DIR: join(home, 'agent') },
+  })
+  const argv = [bin, '--mode', 'rpc', '--no-session', '--no-rules', '--no-lsp',
+    '--no-title', '--model', 'rediff-smoke/offline']
   const command = [...sandbox, ...argv]
   const child = spawn(command[0], command.slice(1), {
     cwd: workspace,
@@ -153,6 +156,9 @@ test('a real omp RPC session registers, reports activity, follows session switch
   const available = (await rpc({ type: 'get_available_commands' })).commands
     .map((entry: { name: string }) => entry.name.replace(/^\//, ''))
   assert.ok(available.includes('rediff-connect') && available.includes('rediff-disconnect'), available.join(','))
+  for (const name of ['desloppify', 'rediff-branch-split-propose', 'rediff-branch-split-push', 'skill:stacked-prs']) {
+    assert.ok(available.includes(name), available.join(','))
+  }
 
   const headers = { authorization: `Bearer ${first.descriptor.token}` }
   assert.equal((await fetch(first.descriptor.url)).status, 401)

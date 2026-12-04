@@ -7,6 +7,41 @@ import { after, before, test } from 'node:test'
 
 import extension from '../rediff.ts'
 
+test('branch commands deliver planning and publication boundaries without an editor connection', async () => {
+  const f = fakeOmp()
+  await f.commands.get('rediff-branch-split-propose')!('', f.ctx)
+  await f.commands.get('rediff-branch-split-push')!('  parser changes  ', f.ctx)
+  assert.equal(f.sent.length, 2)
+  const proposal = f.sent[0][0] as string
+  const execution = f.sent[1][0] as string
+  assert.match(proposal, /read-only planning request/)
+  assert.match(proposal, /Leave files, staging, branches, worktrees, and remote state unchanged/)
+  assert.doesNotMatch(proposal, /This command authorizes creating local branches/)
+  assert.match(execution, /recoverable snapshot of both content and staging/)
+  assert.match(execution, /checks, lint, and tests using only that PR and its ancestors/)
+  assert.match(execution, /Pushing, creating or updating remote PRs.*require separate explicit approval/)
+  assert.ok(execution.endsWith('\n\nRequested scope: parser changes'))
+  for (const [message, options] of f.sent) {
+    assert.match(message as string, /Load the stacked-prs skill/)
+    assert.match(message as string, /incremental diff sizes as \+added \/ -deleted/)
+    assert.equal(options, undefined)
+  }
+})
+
+test('stacked PR phrases request guidance only for matching prompts', async () => {
+  const f = fakeOmp()
+  const start = f.handlers.get('before_agent_start')![0]
+  for (const prompt of ['Propose a stacked PR.', 'Publish STACKED PRS.', 'Use stacked\nPRs here.']) {
+    const result = await start({ prompt }, f.ctx) as any
+    assert.equal(result.message.display, false)
+    assert.match(result.message.content, /Load the stacked-prs skill/)
+  }
+  for (const prompt of ['Fix this typo.', 'Explain unstacked PRs.', 'Describe stacked processes.']) {
+    assert.equal(await start({ prompt }, f.ctx), undefined)
+  }
+  assert.deepEqual(f.sent, [])
+})
+
 let home: string
 let workspace: string
 const originalHome = process.env.HOME
@@ -166,7 +201,9 @@ async function eventStream(descriptor: any) {
 
 test('session_start registers a private omp descriptor silently and session_shutdown removes it', async () => {
   const f = fakeOmp('S-start'); f.setName('Review installer')
-  assert.deepEqual([...f.commands.keys()], ['rediff-connect', 'rediff-disconnect'])
+  assert.deepEqual([...f.commands.keys()].sort(), [
+    'rediff-branch-split-propose', 'rediff-branch-split-push', 'rediff-connect', 'rediff-disconnect',
+  ])
   assert.deepEqual(await descriptors(), [], 'the factory itself must not open sockets or files')
   await Promise.all([f.start(), f.start()])
   const entries = await descriptors()

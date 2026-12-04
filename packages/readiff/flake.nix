@@ -135,9 +135,9 @@
                 export HOME="$TMPDIR/home"
                 export REDIFF_TEST_BRIDGE=${self}/nix/amp_live.py
                 mkdir -p "$HOME"
-                node --test ${./plugins/amp}/tests/rediff.test.ts
-                node --test ${./plugins/amp}/tests/desloppify.test.ts
-                bash ${./plugins/amp}/tests/install.test.sh
+                node --test ${./plugins}/amp/tests/rediff.test.ts
+                node --test ${./plugins}/amp/tests/desloppify.test.ts
+                bash ${./plugins}/amp/tests/install.test.sh
                 touch "$out"
               '';
           rediff-omp =
@@ -153,9 +153,10 @@
                 export HOME="$TMPDIR/home"
                 export REDIFF_TEST_BRIDGE=${self}/nix/amp_live.py
                 mkdir -p "$HOME"
-                node --test ${./plugins/omp}/tests/rediff.test.ts
-                bash ${./plugins/omp}/tests/install.test.sh
-                node --test ${./plugins/omp}/tests/omp-rpc.smoke.test.ts
+                node --test ${./plugins}/omp/tests/rediff.test.ts
+                node --test ${./plugins}/omp/tests/desloppify.test.ts
+                bash ${./plugins}/omp/tests/install.test.sh
+                node --test ${./plugins}/omp/tests/omp-rpc.smoke.test.ts
                 touch "$out"
               '';
           review =

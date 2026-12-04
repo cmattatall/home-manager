@@ -136,6 +136,7 @@ stdenv.mkDerivation {
         --add-flags "$out/share/rediff/clipboard.py" --add-flags "$tool"
     done
     mkdir -p "$out/share/rediff/amp"
+    cp -R ${../plugins/shared} "$out/share/rediff/shared"
     cp ${../plugins/amp/readiff.ts} "$out/share/rediff/amp/readiff.ts"
     cp ${../plugins/amp/desloppify.ts} "$out/share/rediff/amp/desloppify.ts"
     cp -R ${../plugins/amp/skills} "$out/share/rediff/amp/skills"
@@ -150,6 +151,7 @@ stdenv.mkDerivation {
       --add-flags "$out/share/rediff/amp/install.sh"
     mkdir -p "$out/share/rediff/omp"
     cp ${../plugins/omp/rediff.ts} "$out/share/rediff/omp/rediff.ts"
+    cp ${../plugins/omp/desloppify.ts} "$out/share/rediff/omp/desloppify.ts"
     cp ${../plugins/omp/install.sh} "$out/share/rediff/omp/install.sh"
     makeWrapper ${bash}/bin/bash "$out/bin/rediff-install-omp-plugin" \
       --prefix PATH : ${lib.makeBinPath [ coreutils ]} \

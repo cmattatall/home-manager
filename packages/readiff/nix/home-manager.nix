@@ -51,7 +51,7 @@ in
     ompPlugin.enable = lib.mkOption {
       type = lib.types.bool;
       default = cfg.harness == "omp";
-      description = "Install the rediff oh-my-pi extension for the default ~/.omp/agent profile. Does not install or authenticate OMP.";
+      description = "Install rediff, desloppify, and the stacked-prs skill for the default ~/.omp/agent profile. Install and authenticate the OMP CLI separately.";
     };
     harness = lib.mkOption {
       type = lib.types.enum [
@@ -87,16 +87,28 @@ in
       cfg.nvimAlias || cfg.vimAlias
     ) "${config.home.profileDirectory}/bin";
     home.file.".config/amp/plugins/readiff.ts" = lib.mkIf cfg.ampPlugin.enable {
-      source = ../plugins/amp/readiff.ts;
+      source = "${../plugins}/amp/readiff.ts";
     };
     home.file.".config/agents/skills/stacked-prs" = lib.mkIf cfg.ampPlugin.enable {
       source = ../plugins/amp/skills/stacked-prs;
     };
     home.file.".config/amp/plugins/desloppify.ts" = lib.mkIf cfg.ampPlugin.enable {
-      source = ../plugins/amp/desloppify.ts;
+      source = "${../plugins}/amp/desloppify.ts";
+    };
+    home.file.".config/amp/shared" = lib.mkIf cfg.ampPlugin.enable {
+      source = ../plugins/shared;
     };
     home.file.".omp/agent/extensions/rediff.ts" = lib.mkIf cfg.ompPlugin.enable {
-      source = ../plugins/omp/rediff.ts;
+      source = "${../plugins}/omp/rediff.ts";
+    };
+    home.file.".omp/agent/extensions/desloppify.ts" = lib.mkIf cfg.ompPlugin.enable {
+      source = "${../plugins}/omp/desloppify.ts";
+    };
+    home.file.".omp/agent/shared" = lib.mkIf cfg.ompPlugin.enable {
+      source = ../plugins/shared;
+    };
+    home.file.".omp/agent/skills/stacked-prs" = lib.mkIf cfg.ompPlugin.enable {
+      source = ../plugins/amp/skills/stacked-prs;
     };
     xdg.configFile."rediff/settings.json" = lib.mkIf cfg.manageSettings {
       text = builtins.toJSON {

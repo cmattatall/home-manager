@@ -45,6 +45,7 @@ import { createServer, type Server, type ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { branchSplitProposeRequest, branchSplitPushRequest, stackedPrSkillRequest } from '../shared/branch-split.ts'
 
 const MAX_BODY = 1024 * 1024
 const MAX_ID = 256
@@ -567,6 +568,34 @@ export default function rediffExtension(pi: ExtensionAPI): void {
     }
     if (tracked || filesChanged) publish()
   })
+
+  pi.on('before_agent_start', (event) => {
+    if (!/\bstacked\s+PRs?\b/i.test(event.prompt)) return
+    return {
+      message: { customType: 'stacked-prs-guidance', content: stackedPrSkillRequest, display: false },
+    }
+  })
+
+  for (const command of [
+    {
+      name: 'branch-split-propose',
+      description: 'Propose reviewable branches with per-branch diff sizes without changing the repository.',
+      request: branchSplitProposeRequest,
+    },
+    {
+      name: 'branch-split-push',
+      description: 'Split and validate reviewable branches with diff sizes, then publish after explicit approval.',
+      request: branchSplitPushRequest,
+    },
+  ]) {
+    pi.registerCommand(`rediff-${command.name}`, {
+      description: command.description,
+      handler: async (args) => {
+        const scope = args.trim()
+        pi.sendUserMessage(scope ? `${command.request}\n\nRequested scope: ${scope}` : command.request)
+      },
+    })
+  }
 
   pi.registerCommand('rediff-connect', {
     description: 'Connect rediff editor review feedback to this omp session',

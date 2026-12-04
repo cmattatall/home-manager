@@ -104,7 +104,7 @@ for `cmattatall` on a development node and `carl` on a Mac without editing Nix.
   for your account is left unchanged, with an explanatory message.
 - An unmanaged account builds and activates this configuration. If the same
   Home Manager generation is already active, activation is skipped.
-- The `readiff` and `desloppify` Amp plugins are replaced with repository versions.
+- The Amp and OMP plugins are replaced with repository versions.
   Other conflicting unmanaged dotfiles require review and backup before retrying,
   especially existing `.zshrc` and `kitty.conf`.
 
@@ -493,6 +493,26 @@ interrupts. Pull and activate this configuration on each remote machine too
 (`hm_pull` for revision-pinned installations); a local activation does not update
 remote hosts. No plugin installation or reload is needed for this setting.
 
+### OMP extensions
+
+Home Manager installs `rediff`, `desloppify`, and the `stacked-prs` skill for the
+default OMP profile, including when `programs.rediff.enable = false`. Apply changes
+with `./scripts/install-home-manager.sh` or `hm switch`, then run `/restart` in OMP.
+
+- `/desloppify [scope]` requests behavior-preserving cleanup. Your coding and
+  writing preferences are supplied on every request.
+- `/rediff-branch-split-propose [scope]` requests a read-only branch-splitting plan.
+- `/rediff-branch-split-push [scope]` prepares and validates local branches.
+  Publishing requires separate explicit approval.
+- `/rediff-connect` and `/rediff-disconnect` control the editor bridge.
+  Use `:harness connect omp` in rediff to select the OMP session.
+
+“Stacked PR” and “stacked PRs” requests prompt OMP to load the installed skill.
+Disable an extension with its Home Manager file option, for example
+`home.file.".omp/agent/extensions/desloppify.ts".enable = false`.
+For a named OMP profile, use `OMP_PROFILE=work rediff-install-omp-plugin` and
+restart that profile. The installer honors OMP's directory overrides.
+
 ### External prerequisites
 
 These prerequisites remain outside Home Manager:
@@ -648,7 +668,7 @@ when invoked directly from `packages/readiff/`.
 
 This repository installs `rediff` and makes `nvim` and `vim` invoke it. The
 editor is configured through `modules/readiff.nix`, with editor settings
-and OMP plugins user-managed. The packaged editor uses its isolated
+user-managed. The packaged editor uses its isolated
 `rediff` profile and does not overwrite `~/.config/nvim`. Plugins are built by
 Nix, not downloaded at editor startup. Intel macOS still builds the package through
 `homeConfigurations.macbook-intel`.
@@ -772,9 +792,9 @@ python3 -m unittest discover -s tests -v
 TMUX_TEST_CONFIG="$HOME/.config/tmux/tmux.conf" \
   python3 -m unittest discover -s tests -p test_tmux.py -v
 
-# Editor integration, UI, harness and Amp tests with this home's dependency pins:
+# Editor integration, UI, harness, Amp and OMP tests with this home's dependency pins:
 nix flake check
-# Complete standalone editor checks, including OMP and optional bootstrap:
+# Complete standalone editor checks, including optional bootstrap:
 nix flake check ./packages/readiff
 ```
 

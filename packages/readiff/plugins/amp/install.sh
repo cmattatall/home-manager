@@ -16,20 +16,24 @@ legacy="$destination_dir/rediff.ts"
 settings="$HOME/.config/amp/settings.json"
 skill_dir="$HOME/.config/agents/skills/stacked-prs"
 skill_file="$skill_dir/SKILL.md"
+shared_dir="$HOME/.config/amp/shared"
 
 for path in \
     "$destination_dir/readiff.ts" \
     "$destination_dir/desloppify.ts" \
+    "$shared_dir/desloppify.ts" "$shared_dir/branch-split.ts" \
     "$legacy" "$settings" "$skill_file"; do
     if [ -L "$path" ] || { [ -e "$path" ] && [ ! -f "$path" ]; }; then
         echo "Refusing to replace a symlink or non-file: $path (use Home Manager if it owns this file)." >&2
         exit 1
     fi
 done
-if [ -L "$skill_dir" ] || { [ -e "$skill_dir" ] && [ ! -d "$skill_dir" ]; }; then
-    echo "Refusing to replace a symlink or non-directory: $skill_dir (use Home Manager if it owns this directory)." >&2
-    exit 1
-fi
+for directory in "$skill_dir" "$shared_dir"; do
+    if [ -L "$directory" ] || { [ -e "$directory" ] && [ ! -d "$directory" ]; }; then
+        echo "Refusing to replace a symlink or non-directory: $directory (use Home Manager if it owns this directory)." >&2
+        exit 1
+    fi
+done
 
 mkdir -p "$destination_dir"
 temporary=$(mktemp -d "$destination_dir/.amp-install.XXXXXX")
@@ -40,6 +44,10 @@ for name in readiff desloppify; do
 done
 cp "$source_dir/skills/stacked-prs/SKILL.md" "$temporary/SKILL.md"
 chmod 644 "$temporary/SKILL.md"
+for name in desloppify branch-split; do
+    cp "$source_dir/../shared/$name.ts" "$temporary/shared-$name.ts"
+    chmod 644 "$temporary/shared-$name.ts"
+done
 
 # Validate settings first so a failed merge leaves the installed plugins intact.
 python3 - "$settings" <<'PY'
@@ -81,6 +89,10 @@ if [ -f "$legacy" ]; then
     mv "$legacy" "$backup/rediff.ts"
     printf 'Backed up old plugin to %s\n' "$backup/rediff.ts"
 fi
+mkdir -p "$shared_dir"
+for name in desloppify branch-split; do
+    mv -f "$temporary/shared-$name.ts" "$shared_dir/$name.ts"
+done
 for name in readiff desloppify; do
     mv -f "$temporary/$name.ts" "$destination_dir/$name.ts"
     printf 'Installed %s\n' "$destination_dir/$name.ts"

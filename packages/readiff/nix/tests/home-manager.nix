@@ -31,6 +31,10 @@ let
     enable = true;
     ampPlugin.enable = true;
   };
+  ompEnabled = evaluate {
+    enable = true;
+    harness = "omp";
+  };
   aliased = evaluate {
     enable = true;
     nvimAlias = true;
@@ -78,6 +82,21 @@ assert
   builtins.readFile (ampEnabled.home.file.".config/agents/skills/stacked-prs".source + "/SKILL.md")
   == builtins.readFile ../../plugins/amp/skills/stacked-prs/SKILL.md;
 assert !(aliased.home.file ? ".omp/agent/extensions/rediff.ts");
+assert !(aliased.home.file ? ".omp/agent/extensions/desloppify.ts");
+assert !(aliased.home.file ? ".omp/agent/shared");
+assert !(aliased.home.file ? ".omp/agent/skills/stacked-prs");
+assert
+  builtins.readFile ompEnabled.home.file.".omp/agent/extensions/rediff.ts".source
+  == builtins.readFile ../../plugins/omp/rediff.ts;
+assert
+  builtins.readFile ompEnabled.home.file.".omp/agent/extensions/desloppify.ts".source
+  == builtins.readFile ../../plugins/omp/desloppify.ts;
+assert
+  builtins.readFile (ompEnabled.home.file.".omp/agent/skills/stacked-prs".source + "/SKILL.md")
+  == builtins.readFile ../../plugins/amp/skills/stacked-prs/SKILL.md;
+assert
+  builtins.readFile (ompEnabled.home.file.".omp/agent/shared".source + "/desloppify.ts")
+  == builtins.readFile (ampEnabled.home.file.".config/amp/shared".source + "/desloppify.ts");
 assert
   builtins.fromJSON aliased.xdg.configFile."rediff/settings.json".text == {
     harness = "none";

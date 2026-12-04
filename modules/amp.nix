@@ -8,7 +8,7 @@
     }:
     {
       home.file.".config/amp/plugins/readiff.ts" = {
-        source = ../packages/readiff/plugins/amp/readiff.ts;
+        source = "${../packages/readiff/plugins}/amp/readiff.ts";
         force = true;
       };
       home.file.".config/agents/skills/stacked-prs" = {
@@ -16,7 +16,11 @@
         force = true;
       };
       home.file.".config/amp/plugins/desloppify.ts" = {
-        source = ../packages/readiff/plugins/amp/desloppify.ts;
+        source = "${../packages/readiff/plugins}/amp/desloppify.ts";
+        force = true;
+      };
+      home.file.".config/amp/shared" = {
+        source = ../packages/readiff/plugins/shared;
         force = true;
       };
 

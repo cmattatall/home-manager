@@ -1344,7 +1344,7 @@ function M.install(provider)
 			or "No live Amp target selected; reload plugins and skills manually once, then :harness connect amp."
 		)
 	if provider == "omp" then
-		prompt = "Install the bundled rediff.ts extension for oh-my-pi?\n"
+		prompt = "Install rediff.ts, desloppify.ts, and the stacked-prs skill for oh-my-pi?\n"
 			.. "Uses OMP's profile/directory settings (default ~/.omp/agent/extensions).\n"
 			.. "This does not install the OMP CLI. Run /restart in OMP after installation."
 	end
