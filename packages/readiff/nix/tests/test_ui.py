@@ -5280,6 +5280,88 @@ class EditorUI(unittest.TestCase):
         self.assertEqual(layout, editor.eval("winlayout()"))
         self.assertEqual(cursor, editor.current.window.cursor)
 
+    def test_workspace_symbols_stay_in_the_source_checkout(self):
+        parent = Path(self.root)
+        Path(parent, ".luarc.json").write_text("{}\n")
+        worktree = parent / "linked-worktree"
+        subprocess.run(
+            ["git", "-C", self.root, "worktree", "add", "-b", "symbol-isolation", str(worktree)],
+            check=True, capture_output=True,
+        )
+        repository = parent / "nested-repository"
+        subprocess.run(["git", "init", str(repository)], check=True, capture_output=True)
+        standalone = Path(self.directory.name, "standalone")
+        standalone.mkdir()
+        other_standalone = Path(self.directory.name, "other-standalone")
+        other_standalone.mkdir()
+        roots = [parent, worktree, repository, standalone, other_standalone]
+        for index, root in enumerate(roots):
+            Path(root, "symbols.lua").write_text(
+                f"function isolated_target()\n    return {index}\nend\nisolated_target()\n"
+            )
+
+        editor = self.launch(self.root, file="symbols.lua")
+        for root in roots + [worktree, parent]:
+            with self.subTest(workspace=str(root)):
+                source = root / "symbols.lua"
+                editor.command("edit " + editor.funcs.fnameescape(str(source)))
+                self.wait_for(
+                    editor,
+                    "#vim.lsp.get_clients({bufnr=0,method='workspace/symbol'}) > 0",
+                    timeout=30,
+                )
+                workspace_roots = self.lua(editor, """
+                    local roots = {}
+                    for _, client in ipairs(vim.lsp.get_clients({bufnr=0})) do
+                        for _, folder in ipairs(client.workspace_folders) do
+                            table.insert(roots, vim.uri_to_fname(folder.uri))
+                        end
+                    end
+                    return roots
+                """)
+                self.assertEqual([str(root)], workspace_roots)
+                self.keys(editor, " S")
+                self.wait_for(editor, "vim.bo.filetype == 'TelescopePrompt'")
+                self.lua(editor, """
+                    vim.g.symbol_files = nil
+                    local picker = require('telescope.actions.state').get_current_picker(vim.api.nvim_get_current_buf())
+                    picker:register_completion_callback(function(completed)
+                        local prompt = completed:_get_prompt()
+                        if prompt ~= 'isolated_target' then return end
+                        local files = {}
+                        for entry in completed.manager:iter() do
+                            table.insert(files, entry.filename)
+                        end
+                        vim.g.symbol_files = files
+                    end)
+                """)
+                self.keys(editor, "iisolated_target")
+                self.wait_for(editor, "vim.g.symbol_files ~= nil", timeout=30)
+                files = editor.vars["symbol_files"]
+                self.keys(editor, "<Esc>")
+                self.assertEqual({str(source)}, set(files))
+                self.assertEqual(str(source), editor.current.buffer.name)
+                editor.current.window.cursor = [4, 0]
+                self.keys(editor, " l")
+                self.wait_for(editor, "vim.b.lsp_floating_preview ~= nil")
+                preview = self.lua(editor, """
+                    local buf = vim.api.nvim_win_get_buf(vim.b.lsp_floating_preview)
+                    return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+                """)
+                self.assertIn(f"    return {roots.index(root)}", preview)
+                self.keys(editor, " l")
+                self.wait_for(editor, "vim.bo.filetype == 'TelescopePrompt'")
+                definitions = self.lua(editor, """
+                    local picker = require('telescope.actions.state').get_current_picker(vim.api.nvim_get_current_buf())
+                    local files = {}
+                    for entry in picker.manager:iter() do
+                        table.insert(files, entry.filename)
+                    end
+                    return files
+                """)
+                self.keys(editor, "<Esc>")
+                self.assertEqual({str(source)}, set(definitions))
+
     def test_default_tab_and_indent_width_is_four_spaces(self):
         editor = self.launch(self.root, file="notes.txt")
         self.keys(editor, "i<Tab>first<CR><C-u>second<Esc>>>")

@@ -866,6 +866,13 @@ insertions/deletions; a line that changed or a missing source file is rejected
 instead of looking up the wrong symbol. Refresh Review or open the current file
 in that case. Review snapshot buffers stay detached from language servers.
 
+Language servers are scoped to the source file's workspace within its nearest
+Git checkout. Linked worktrees and nested repositories each get their own server.
+Files without a project root use their containing directory. Symbol searches,
+definitions, types, references, and implementations show locations within that
+workspace and checkout. This also excludes nested checkouts and external libraries
+from source previews. Hover information remains available from the source's server.
+
 Nix bundles nvim-lspconfig and servers for Lua, Nix, Python, JS/TypeScript,
 Go (gopls), and Rust (rust-analyzer). Go and Rust use your project's toolchain;
 provide go or cargo/rustc on PATH. Nix supplies Rust standard-library sources;

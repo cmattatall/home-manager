@@ -182,6 +182,13 @@ local function browse_definitions(items, source)
 	}
 	if source then
 		opts.bufnr = source
+		local in_workspace = require("rediff.lsp").workspace_filter(source)
+		local make_entry = require("telescope.make_entry").gen_from_lsp_symbols(opts)
+		opts.entry_maker = function(item)
+			if in_workspace(item.filename) then
+				return make_entry(item)
+			end
+		end
 		return require("telescope.builtin").lsp_dynamic_workspace_symbols(opts)
 	end
 	opts.finder = require("telescope.finders").new_table({
@@ -257,6 +264,7 @@ function M.definition(peek, automatic, method)
 		api.nvim_buf_call(source, function()
 			local view = vim.fn.winsaveview()
 			api.nvim_win_set_cursor(0, { cursor[1] + offset, cursor[2] })
+			local in_workspace = require("rediff.lsp").workspace_filter(source)
 			-- Query together: variables can have both a declaration and a type's source.
 			-- Capture each client's position now, before restoring the source window.
 			local pending, responses = #supported_methods(), {}
@@ -287,7 +295,7 @@ function M.definition(peek, automatic, method)
 										or vim.lsp.util.locations_to_items(locations, client.offset_encoding)
 									for _, item in ipairs(entries) do
 										local key = item.filename .. ":" .. item.lnum .. ":" .. item.col
-										if not seen[key] then
+										if not seen[key] and in_workspace(item.filename) then
 											seen[key] = true
 											item.kind = method == "textDocument/typeDefinition" and "Type"
 												or "Definition"
