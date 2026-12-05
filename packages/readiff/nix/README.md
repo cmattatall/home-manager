@@ -333,7 +333,7 @@ repository-relative path. For example, `nx/tui` matches `nix/tests/test_ui.py`.
 Matching characters are highlighted, and matching groups expand in tree order.
 
 **Enter** returns to browsing the filtered tree. The query and a count such as
-**3 of 24 changes** stay visible. **/** edits the query. **Esc** in the field or
+**3 of 24 files** stay visible. **/** edits the query. **Esc** in the field or
 tree clears it and restores the selection and collapsed groups from before
 filtering. **Ctrl-u** clears the input while keeping the field focused.
 File/hunk navigation follows the filtered entries. Refresh and staging preserve

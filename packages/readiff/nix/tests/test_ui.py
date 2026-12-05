@@ -1114,7 +1114,7 @@ class EditorUI(unittest.TestCase):
                 "vim.g.test_comparison_changed and vim.bo.filetype == 'rediff-ref-search'",
             )
 
-        self.assertEqual(" Changes  +3  −1", sidebar()[0])
+        self.assertEqual(" +3  −1", sidebar()[0])
         self.assertIn(" ▾ STAGED (1)", sidebar())
         self.assertIn(" ▾ UNSTAGED (2)", sidebar())
         self.assertEqual(5, split_count(editor))
@@ -1999,7 +1999,7 @@ class EditorUI(unittest.TestCase):
         )
         self.assertIn("REVIEW", self.lua(editor, "return r.statusline()"))
         self.assertIn(
-            " Changes  +4  −4",
+            " +4  −4",
             self.lua(editor, "return vim.api.nvim_buf_get_lines(s.tree_header_buf, 0, -1, false)"),
         )
         for layout in ("merged", "split"):
@@ -2143,11 +2143,15 @@ class EditorUI(unittest.TestCase):
 
         def assert_totals(added, deleted):
             self.assertEqual(
-                f" Changes  +{added}  −{deleted}",
+                f" +{added}  −{deleted}",
                 self.lua(editor, "return vim.api.nvim_buf_get_lines(s.tree_header_buf, 0, 1, false)[1]"),
             )
 
         assert_totals(8, 5)
+        self.assertEqual(
+            [" 53 files", " Order by: Review priority", " (change: o)"],
+            self.lua(editor, "return vim.api.nvim_buf_get_lines(s.tree_header_buf, 1, -1, false)"),
+        )
         tree = editor.current.window
         row, column = editor.api.win_get_position(tree)
         for _ in range(40):
@@ -2192,7 +2196,7 @@ class EditorUI(unittest.TestCase):
         Path(self.root, "plan.md").write_text("first\nsecond\nthird\nfourth\n")
         self.wait_for(
             editor,
-            "vim.api.nvim_buf_get_lines(s.tree_header_buf, 0, 1, false)[1] == ' Changes  +10  −5'",
+            "vim.api.nvim_buf_get_lines(s.tree_header_buf, 0, 1, false)[1] == ' +10  −5'",
         )
         self.keys(editor, "/<C-u>no-matching-path<CR>")
         self.assertEqual(0, self.lua(editor, "return #s.entries"))
@@ -2202,6 +2206,63 @@ class EditorUI(unittest.TestCase):
         assert_totals(10, 5)
         self.keys(editor, ":View merged<CR>")
         assert_totals(10, 5)
+
+    def test_review_totals_wrap_and_header_resizes_with_sidebar(self):
+        subprocess.run(["git", "-C", self.root, "add", "-A"], check=True)
+        path = Path(self.root, "counts.txt")
+        path.write_text("old\n" * 5678)
+        subprocess.run(["git", "-C", self.root, "add", "counts.txt"], check=True)
+        subprocess.run(
+            ["git", "-C", self.root, "commit", "-qm", "Count baseline"], check=True
+        )
+        path.write_text("new\n" * 1234)
+        editor = self.launch(self.root)
+        heights = []
+
+        for width in (13, 12, 13):
+            with self.subTest(width=width):
+                self.lua(editor, f"vim.api.nvim_win_set_width(s.tree_win, {width})")
+                pump(editor)
+                editor.command("redraw!")
+                heights.append(self.lua(editor, "return vim.api.nvim_win_get_height(s.tree_header_win)"))
+                positions = []
+                for text, color in (("+1234", 0x4ADE80), ("−5678", 0xF87171)):
+                    cells = editor.exec_lua(
+                        """
+                        local text = ...
+                        local s = require('rediff.review').state
+                        local line = vim.api.nvim_buf_get_lines(s.tree_header_buf, 0, 1, false)[1]
+                        local start = assert(line:find(text, 1, true))
+                        local cells = {}
+                        local offset = 0
+                        for _, char in ipairs(vim.fn.split(text, [[\\zs]])) do
+                            local position = vim.fn.screenpos(s.tree_header_win, 1, start + offset)
+                            table.insert(cells, {
+                                position.row,
+                                vim.api.nvim__inspect_cell(1, position.row - 1, position.col - 1),
+                            })
+                            offset = offset + #char
+                        end
+                        return cells
+                        """,
+                        text,
+                    )
+                    for char, (row, cell) in zip(text, cells, strict=True):
+                        self.assertTrue(cell, f"Hidden character in {text}: {char}")
+                        self.assertEqual(char, cell[0])
+                        self.assertEqual(color, cell[1]["foreground"])
+                        positions.append(row)
+                self.assertEqual(width == 12, max(positions) > min(positions))
+                self.assertGreater(
+                    self.lua(editor, """
+                        local row = vim.api.nvim_buf_line_count(s.tree_header_buf)
+                        return vim.fn.screenpos(s.tree_header_win, row, 11).row
+                    """),
+                    0,
+                )
+
+        self.assertGreater(heights[1], heights[0])
+        self.assertEqual(heights[0], heights[2])
 
     def test_review_order_classifies_each_git_group_and_preserves_position(self):
         body = (
@@ -2292,6 +2353,10 @@ class EditorUI(unittest.TestCase):
         before = position()
         self.keys(editor, "o2<CR>")
         self.assertEqual("path", self.lua(editor, "return s.order_by"))
+        self.assertEqual(
+            [" Order by: Path", " (change: o)"],
+            self.lua(editor, "return vim.api.nvim_buf_get_lines(s.tree_header_buf, 2, -1, false)"),
+        )
         self.assertEqual(before, position())
         self.assertEqual(
             [
@@ -2440,7 +2505,7 @@ class EditorUI(unittest.TestCase):
             [line for line in tree() if line.startswith(" U ")],
         )
         self.assertEqual("i", editor.api.get_mode()["mode"])
-        self.assertIn(" 3 of 5 changes", tree())
+        self.assertIn(" 3 of 5 files", tree())
         self.keys(editor, "<CR>")
         self.assertIn("PLN", filter_header())
         self.assertIn(" / edit · Esc clear", tree())
@@ -2481,7 +2546,7 @@ class EditorUI(unittest.TestCase):
         filter_to("no-such-file")
         self.assertEqual(0, self.lua(editor, "return #s.entries"))
         self.assertIn("no-such-file", filter_header())
-        self.assertIn(" 0 of 6 changes", tree())
+        self.assertIn(" 0 of 6 files", tree())
         self.assertIn(
             "No matching files", self.lua(editor, "return vim.wo[s.new_win].winbar")
         )
@@ -12141,7 +12206,7 @@ with open(sys.argv[1], 'ab', buffering=0) as log:
             self.lua(editor, "return r.active() ~= nil and #s.entries == 0")
         )
         self.assertEqual(
-            " Changes  +0  −0",
+            " +0  −0",
             self.lua(editor, "return vim.api.nvim_buf_get_lines(s.tree_header_buf, 0, 1, false)[1]"),
         )
         self.keys(editor, ":fs<CR>")

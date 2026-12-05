@@ -820,9 +820,20 @@ local function read_changes(s, preferred, cached_entries)
 	}
 end
 
+local function resize_tree_header(s)
+	local current_height = api.nvim_win_get_height(s.tree_header_win)
+	local available_height = current_height + api.nvim_win_get_height(s.tree_win) - 1
+	local text_height = api.nvim_win_text_height(s.tree_header_win, {}).all
+	local height = math.min(text_height + 1, available_height)
+	if height ~= current_height then
+		api.nvim_win_set_height(s.tree_header_win, height)
+	end
+end
+
 local function render_tree(s)
 	local additions = "+" .. s.line_totals.added
 	local deletions = "−" .. s.line_totals.deleted
+	local file_label = #s.all_entries == 1 and "file" or "files"
 	local header_lines = {}
 	if s.comparison then
 		local index, count = require("rediff.comparison_stack").position(s.root, s.comparison)
@@ -838,25 +849,24 @@ local function render_tree(s)
 			end
 		end
 	end
-	table.insert(header_lines, " Changes  " .. additions .. "  " .. deletions)
+	table.insert(header_lines, " " .. additions .. "  " .. deletions)
 	local totals_row = #header_lines
 	if s.file_filter and s.file_filter ~= "" then
 		vim.wo[s.tree_header_win].winbar = " / %<"
 			.. vim.fn.strtrans(s.file_filter):gsub("%%", "%%%%")
 			.. string.format(" %%=%d/%d ", #s.entries, #s.all_entries)
-		table.insert(header_lines, string.format(" %d of %d changes", #s.entries, #s.all_entries))
+		table.insert(header_lines, string.format(" %d of %d %s", #s.entries, #s.all_entries, file_label))
 		table.insert(header_lines, " / edit · Esc clear")
 	else
 		vim.wo[s.tree_header_win].winbar = " / Filter paths…"
-		table.insert(header_lines, string.format(" %d changes", #s.all_entries))
+		table.insert(header_lines, string.format(" %d %s", #s.all_entries, file_label))
 	end
 	table.insert(header_lines, " Order by: " .. order_labels[s.order_by])
-	table.insert(header_lines, s.order_job and " o change · Analyzing…" or " o change order")
+	table.insert(header_lines, s.order_job and " (change: o) · Analyzing…" or " (change: o)")
 	set_lines(s.tree_header_buf, header_lines)
-	api.nvim_win_set_height(s.tree_header_win, #header_lines + 1)
+	resize_tree_header(s)
 	api.nvim_buf_clear_namespace(s.tree_header_buf, tree_ns, 0, -1)
 	for _, chunk in ipairs({
-		{ "Changes", "ReviewTotal" },
 		{ additions, "ReviewAdded" },
 		{ deletions, "ReviewDeleted" },
 	}) do
@@ -2489,7 +2499,9 @@ function M.open(root, comparison)
 		signcolumn = "no",
 		foldcolumn = "0",
 		foldenable = false,
-		wrap = false,
+		wrap = true,
+		linebreak = true,
+		breakindent = true,
 		cursorline = false,
 		scrolloff = 0,
 		winhighlight = "WinBar:ReviewInactivePane,WinBarNC:ReviewInactivePane",
@@ -2635,7 +2647,6 @@ function M.setup()
 	local function review_highlights()
 		api.nvim_set_hl(0, "RediffMode", { fg = palette.base, bg = palette.foam, bold = true })
 		api.nvim_set_hl(0, "ReviewFilterMatch", { fg = palette.gold, bold = true })
-		api.nvim_set_hl(0, "ReviewTotal", { fg = palette.text, bold = true })
 		api.nvim_set_hl(0, "ReviewFileSummary", { fg = palette.gold, bg = "#332b24", bold = true })
 		api.nvim_set_hl(0, "ReviewAdded", { fg = "#4ade80", bold = true })
 		api.nvim_set_hl(0, "ReviewModified", { fg = "#facc15", bold = true })
@@ -2716,7 +2727,7 @@ function M.setup()
 	end
 	api.nvim_create_autocmd("ColorScheme", { callback = review_highlights })
 	api.nvim_create_autocmd({ "WinScrolled", "WinResized" }, {
-		callback = function()
+		callback = function(event)
 			-- Clamp after Neovim has finished updating its scroll-event bookkeeping.
 			vim.schedule(function()
 				local s = M.active()
@@ -2724,6 +2735,9 @@ function M.setup()
 					clamp_tree_scroll(s)
 				end
 				if s and api.nvim_win_is_valid(s.tree_header_win) then
+					if event.event == "WinResized" then
+						resize_tree_header(s)
+					end
 					api.nvim_win_call(s.tree_header_win, function()
 						vim.fn.winrestview({ topline = 1, leftcol = 0, skipcol = 0, lnum = 1, col = 0 })
 					end)
