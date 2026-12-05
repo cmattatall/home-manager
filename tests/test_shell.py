@@ -653,25 +653,53 @@ class PsqlHelpersTest(StartupTestBase):
 
 
 @unittest.skipUnless(ZSH and shutil.which("nix-instantiate"), "Zsh and Nix required")
-class KittyRecoveryTest(unittest.TestCase):
-    def test_prompt_clears_mouse_tracking_after_remote_command_failure(self) -> None:
+class MacbookStartupTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
         evaluated = subprocess.run(
             [
                 "nix-instantiate", "--eval", "--strict", "--json", "--expr",
                 "let module = import ./modules/profiles/macbook.nix "
-                "{ inputs = {}; config = {}; }; in "
-                "(module.flake.modules.homeManager.macbook { "
+                "{ inputs = {}; config = {}; }; "
+                "zsh = (module.flake.modules.homeManager.macbook { "
                 "config = {}; pkgs = {}; lib = { "
                 'mkMerge = builtins.concatStringsSep "\\n"; '
-                "mkBefore = x: x; mkAfter = x: x; }; "
-                "}).programs.zsh.initContent",
+                "mkOrder = order: x: x; mkAfter = x: x; }; "
+                "}).programs.zsh; in "
+                "{ inherit (zsh) initContent completionInit; }",
             ],
             cwd=REPO_DIR.parent, capture_output=True, text=True,
             check=True, timeout=TIMEOUT_S,
         )
+        cls.startup = json.loads(evaluated.stdout)
+
+    def test_completion_supports_plain_shells_and_preserves_local_registrations(self) -> None:
+        for local_completion in [False, True]:
+            with self.subTest(local_completion=local_completion):
+                with tempfile.TemporaryDirectory(prefix="zsh-completion-") as home:
+                    setup = ""
+                    if local_completion:
+                        setup = (
+                            "autoload -Uz compinit; compinit\n"
+                            "compdef _files local-command\n"
+                        )
+                    probe = '\nprint -r -- "${_comps[ls]}" "${_comps[local-command]-}"'
+                    script = setup + self.startup["completionInit"] + probe
+                    result = subprocess.run(
+                        [ZSH, "-d", "-f", "-c", script],
+                        env={"HOME": home, "PATH": os.environ["PATH"]},
+                        capture_output=True, text=True, timeout=TIMEOUT_S,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(
+                        result.stdout.strip(),
+                        "_ls _files" if local_completion else "_ls",
+                    )
+
+    def test_prompt_clears_mouse_tracking_after_remote_command_failure(self) -> None:
         with tempfile.TemporaryDirectory(prefix="kitty-recovery-") as home:
             startup = Path(home) / "startup.zsh"
-            startup.write_text(json.loads(evaluated.stdout))
+            startup.write_text(self.startup["initContent"])
             for kitty, tmux in [("0", ""), ("0", "/tmp/tmux-test,1,0"), ("", "")]:
                 with self.subTest(kitty=kitty, tmux=tmux):
                     result = subprocess.run(

@@ -37,6 +37,12 @@ in
       };
       programs.bash.enable = true;
       programs.zsh.enable = true;
+      programs.zsh.completionInit = ''
+        if (( ! $+functions[compdef] )); then
+          autoload -Uz compinit
+          compinit
+        fi
+      '';
       programs.zsh.envExtra = ''
         if [[ -r "$HOME/.zshenv.local" ]]; then
           source "$HOME/.zshenv.local"
@@ -48,7 +54,8 @@ in
         fi
       '';
       programs.zsh.initContent = lib.mkMerge [
-        (lib.mkBefore ''
+        # Local completion frameworks need the Nix and plugin fpath entries.
+        (lib.mkOrder 565 ''
           if [[ -r "$HOME/.zshrc.local" ]]; then
             source "$HOME/.zshrc.local"
           fi
