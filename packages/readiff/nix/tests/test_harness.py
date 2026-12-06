@@ -125,6 +125,13 @@ class HarnessReceiverTests(unittest.TestCase):
         )
         self.assertEqual(str(self.payload.absolute()), message["snapshot_archive"])
         self.assertEqual(1, prompt.count('"rules":'))
+        self.assertIn("Unless the user explicitly instructs otherwise", message["rules"][1])
+        self.assertIn("implementation, delegated edits, and verification", message["rules"][1])
+        self.assertIn("observe and review live diffs", message["rules"][1])
+        self.assertIn("On SSH/headless remote machines", message["rules"][2])
+        self.assertIn("approved tunnel, port forward, or reachable host address", message["rules"][2])
+        self.assertIn("Local, non-cloud previews need no authentication", message["rules"][2])
+        self.assertIn("Ask before public exposure", message["rules"][2])
         self.assertEqual(
             "Honor the user's explicit Git/PR authorization in this feedback or earlier "
             "messages in this conversation; do not ask again while that authorization "
@@ -290,6 +297,8 @@ class HarnessReceiverTests(unittest.TestCase):
         prompt = json.loads(run.call_args.kwargs["input"])
         self.assertEqual(["rules", "repository", "message"], list(prompt))
         self.assertEqual(instruction, prompt["message"])
+        self.assertIn("receiving session's directory and Git worktree", prompt["rules"][1])
+        self.assertIn("Verify access from the user's local machine", prompt["rules"][2])
         self.assertIn(
             "in this feedback or earlier messages in this conversation; do not ask again",
             prompt["rules"][0],

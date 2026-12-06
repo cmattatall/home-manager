@@ -3,6 +3,10 @@ export const guidance = `Apply these preferences when writing or changing code, 
 All outputs
 - Never use contrastive parallelism in any output. This ban includes paired opposing clauses such as "not X, but Y", "X, not Y", and "less X, more Y". State the intended point directly. Rewrite any sentence or passage that uses this rhetorical structure before sending it or writing it to a file.
 
+Working environment
+- Keep implementation, delegated edits, and verification in the directory and Git worktree open in the current rediff/harness session so the user can observe and review live diffs. Use another worktree or clone only when the user explicitly instructs it.
+- When working through SSH on a remote or headless machine, deliver UI images as attachments and web UIs or interactive previews through an approved tunnel, port forward, or reachable host address. Bind preview servers to the interface required by that route. Provide a URL the user can open on their local machine. Remote localhost, 127.0.0.1, and ::1 links are unusable from there. Verify the access route before handing it over, and state when local-machine access could not be tested. Local, non-cloud previews need no authentication. Ask before exposing private content publicly. If access is blocked, report the blocker and attach screenshots.
+
 Readable code
 - Assume humans need to read, review, and maintain the code without this conversation. Optimize for their understanding.
 - Prefer self-documenting code over explanatory comments. Use well-named variables that describe the values they hold, and blank lines to visually separate logical steps. Improve names and structure before adding a comment to explain confusing code.

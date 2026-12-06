@@ -193,6 +193,9 @@ class AmpLiveTests(unittest.TestCase):
         ack = amp_live.send(self.connection, session, self.payload, "omp")
         self.assertEqual("omp-live", ack["harness"])
         self.assertEqual("accepted", ack["status"])
+        prompt = json.loads(Handler.requests[-1][2]["content"])
+        self.assertIn("receiving session's directory and Git worktree", prompt["rules"][1])
+        self.assertIn("Verify access from the user's local machine", prompt["rules"][2])
         self.assertTrue(Path(str(self.payload) + ".omp-live-receipt.json").exists())
         self.assertFalse(Path(str(self.payload) + ".amp-live-receipt.json").exists())
         before = len(Handler.requests)
@@ -239,6 +242,7 @@ class AmpLiveTests(unittest.TestCase):
         self.assertEqual(sender, prompt["sender"])
         self.assertEqual(recipient, prompt["recipient"])
         self.assertEqual(message["message"], prompt["message"])
+        self.assertIn("Use recipient.repository when provided, otherwise repository", prompt["rules"][1])
         self.assertIn("must not modify the sender repository/worktree", prompt["rules"][-1])
         self.assertNotIn("annotations", prompt)
 
@@ -314,6 +318,8 @@ class AmpLiveTests(unittest.TestCase):
         message = json.loads(Handler.requests[-1][2]["content"])
         self.assertEqual(["rules", "repository", "message"], list(message))
         self.assertEqual("Please explain this", message["message"])
+        self.assertIn("receiving session's directory and Git worktree", message["rules"][1])
+        self.assertIn("Verify access from the user's local machine", message["rules"][2])
         self.assertNotIn("fix this", Handler.requests[-1][2]["content"])
 
     def test_only_204_accepts_and_retry_reuses_id(self):

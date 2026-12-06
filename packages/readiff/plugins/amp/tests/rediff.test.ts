@@ -195,6 +195,7 @@ for (const name of ['branch-split-propose', 'branch-split-push']) {
       assert.match(message.content, /checks, lint, and tests using only that PR and its ancestors/)
       assert.match(message.content, /recoverable snapshot of both content and staging/)
       assert.match(message.content, /active checkout on a stack tip with no duplicate in-scope changes/)
+      assert.doesNotMatch(message.content, /Temporary worktrees may be used/)
       assert.match(message.content, /For a branched stack, select one tip and report which in-scope work is on the other tips/)
       assert.match(message.content, /Before switching, verify that every in-scope staged, unstaged, and untracked change is represented/)
       assert.match(message.content, /Local completion requires registered gh stack branches/)
@@ -738,6 +739,8 @@ test('editor bridge sends rules once before annotations or message, without pros
   assert.deepEqual(Object.keys(batch), ['rules', 'repository', 'snapshot_archive', 'annotations'])
   assert.equal((feedback.match(/"rules":/g) ?? []).length, 1)
   assert.equal(batch.rules[0], general.rules[0])
+  assert.equal(batch.rules[1], general.rules[1])
+  assert.equal(batch.rules[2], general.rules[2])
   assert.deepEqual(batch.annotations, [
     { file: `${root}/demo.lua`, side: 'new', line: 42, line_end: 42, snapshot_id: 's',
       comparison: 'unstaged', snapshot_status: 'current', text: 'Check this boundary',
@@ -746,5 +749,5 @@ test('editor bridge sends rules once before annotations or message, without pros
       comparison: 'unstaged', snapshot_status: 'current', text: instruction },
   ])
   assert.ok(!feedback.includes('UNRELATED'))
-  assert.ok(feedback.length < 2048, 'Amp receives annotations, not the local snapshot archive')
+  assert.ok(feedback.length < 3072, 'Guidance and bounded annotations fit within 3 KiB')
 })

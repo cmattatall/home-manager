@@ -24,6 +24,10 @@ test('guidance reaches first, subsequent, and subagent requests', async () => {
     assert.match(result.message.content, /Do not use semicolons to join English clauses/)
     assert.match(result.message.content, /Retain security protections/)
     assert.match(result.message.content, /Never automatically reply to PR review comments/)
+    assert.match(result.message.content, /Use another worktree or clone only when the user explicitly instructs it/)
+    assert.match(result.message.content, /Provide a URL the user can open on their local machine/)
+    assert.match(result.message.content, /Local, non-cloud previews need no authentication/)
+    assert.match(result.message.content, /Ask before exposing private content publicly/)
   }
   assert.deepEqual(messages, [])
 })
