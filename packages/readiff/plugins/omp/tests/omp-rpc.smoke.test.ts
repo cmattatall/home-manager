@@ -31,7 +31,7 @@ const sandbox = process.platform === 'darwin' && spawnSync('/usr/bin/sandbox-exe
 test('a real omp RPC session registers, reports activity, follows session switches in-process, and cleans up', {
   skip: version.status === 0 ? false : `${bin} is not available`, timeout: 120_000,
 }, async (t) => {
-  assert.match(version.stdout.trim(), /(^|\D)18\.4\.4$/, 'this extension is pinned to omp 18.4.4')
+  t.diagnostic(`Testing ${version.stdout.trim()}`)
   const base = await realpath(await mkdtemp(join(tmpdir(), 'rediff-omp-smoke-')))
   t.after(() => rm(base, { recursive: true, force: true }))
   const home = join(base, 'home')

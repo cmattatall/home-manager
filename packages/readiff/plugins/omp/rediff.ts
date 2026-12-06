@@ -22,7 +22,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-// Targets @oh-my-pi/pi-coding-agent 18.4.4 (github.com/can1357/oh-my-pi, tag v18.4.4).
+// Targets @oh-my-pi/pi-coding-agent 18.4.4 and 19.4.0 (github.com/can1357/oh-my-pi).
 // Only type imports are used, so omp's Bun loader and `node --test` can both load this file directly.
 //
 // omp lifecycle facts this file relies on (checked against the v18.4.4 sources):

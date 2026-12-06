@@ -801,8 +801,8 @@ Neovim custom commands are uppercase. Credentials never belong in Nix or Git.
 
 ### Steer a live oh-my-pi process
 
-The `omp` provider targets **oh-my-pi 18.4.4**, the version in the pinned nixpkgs,
-not upstream pi. Import the harness module to install its CLI independently:
+The `omp` provider supports **oh-my-pi 18.4.4 and 19.4.0**.
+Import the harness module to install its CLI independently:
 
 ```nix
 programs.harnesses.omp.enable = true;
