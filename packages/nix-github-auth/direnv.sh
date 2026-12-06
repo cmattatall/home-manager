@@ -1,18 +1,12 @@
 use_github_flake() {
-    local github_token nix_settings access_tokens
+    local flake_status=0
 
-    github_token=$(gh auth token --hostname github.com) || return
-    nix_settings=$(nix --extra-experimental-features nix-command config show --json) || return
-    access_tokens=$(
-        printf '%s\n' "$nix_settings" | jq -r '
-            .["access-tokens"].value
-            | del(.["github.com"])
-            | to_entries
-            | map("\(.key)=\(.value)")
-            | join(" ")
-        '
-    ) || return
+    use flake "$@" || flake_status=$?
+    if [[ "$flake_status" -ne 0 || "${NIX_DIRENV_DID_FALLBACK:-}" == 1 ]]; then
+        log_error "Nix environment refresh failed. See the error above."
+        log_error "For GitHub authentication errors, run: nix-github-auth && direnv reload"
+        log_error "If gh's token has expired, run 'gh auth login --hostname github.com' first."
+    fi
 
-    NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}access-tokens = github.com=$github_token $access_tokens" \
-        use flake "$@"
+    return "$flake_status"
 }

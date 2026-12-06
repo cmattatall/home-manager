@@ -252,10 +252,10 @@ Entering the checkout loads its pinned toolchain into your current shell;
 leaving restores the previous environment. No Bash subshell is needed.
 
 For private GitHub flake inputs, use `use github_flake path:./nix` in `.envrc`.
-This requires an existing `gh auth login --hostname github.com` login. It reads
-the current GitHub credential during each load and scopes it to the flake
-operation, including input archiving. Existing Nix settings and credentials
-for other hosts are preserved. Authentication failures stop the load.
+Configure saved credentials with [nix-github-auth](#authenticate-nix-to-github)
+first. The helper uses Nix's configured credentials and prints recovery commands
+when loading fails or nix-direnv falls back to a previous environment. Cached
+loads reuse those credentials. nix-direnv's fallback behavior remains enabled.
 
 Starship renders the Bash/Zsh prompt. It shows `[user@hostname]` in gold, with
 the username limited to its first five characters and no OS label by default.

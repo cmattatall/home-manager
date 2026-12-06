@@ -167,12 +167,14 @@ class AuthenticationTest(unittest.TestCase):
         self.assertIn("Nix is using different authentication", result.stderr)
         self.assertNotIn("environment_credential", result.stdout + result.stderr)
 
-    def test_direnv_authentication_preserves_other_hosts_and_caller_environment(self):
+    def test_direnv_uses_saved_credentials_and_preserves_caller_environment(self):
         self.configuration.write_text(
             "access-tokens = gitlab.com=other_credential github.com=saved_credential\n"
         )
         script = textwrap.dedent("""\
             source "$1"
+            unset NIX_DIRENV_DID_FALLBACK
+            log_error() { printf '%s\n' "$*" >&2; }
             use() {
                 nix --extra-experimental-features nix-command config show --json
             }
@@ -185,7 +187,7 @@ class AuthenticationTest(unittest.TestCase):
         )
         for configuration in configurations:
             with self.subTest(configuration=configuration):
-                environment = dict(self.environment)
+                environment = {**self.environment, "TEST_GH_EXIT": "7"}
                 if configuration is None:
                     environment.pop("NIX_CONFIG")
                 else:
@@ -197,9 +199,10 @@ class AuthenticationTest(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, "")
                 settings, exported = map(json.loads, result.stdout.splitlines())
                 expected_tokens = {
-                    "github.com": "test_first_credential",
+                    "github.com": "saved_credential",
                     "gitlab.com": "other_credential",
                 }
                 if configuration is not None:
@@ -210,21 +213,38 @@ class AuthenticationTest(unittest.TestCase):
                 exported.pop("TEST_TOKEN")
                 self.assertNotIn("test_first_credential", json.dumps(exported))
 
-    def test_direnv_authentication_propagates_login_and_flake_failures(self):
+    def test_direnv_reports_recovery_for_failures_and_cached_fallback(self):
         script = textwrap.dedent("""\
             source "$1"
-            use() { return 9; }
+            unset NIX_DIRENV_DID_FALLBACK
+            log_error() { printf '%s\n' "$*" >&2; }
+            use() {
+                if [[ "$TEST_FALLBACK" == 1 ]]; then
+                    export NIX_DIRENV_DID_FALLBACK=1
+                fi
+                return "$TEST_FLAKE_EXIT"
+            }
             use_github_flake path:./nix
         """)
-        for login_exit, expected_exit in ((7, 7), (0, 9)):
-            with self.subTest(login_exit=login_exit):
+        for flake_exit, fallback in ((0, 0), (9, 0), (0, 1)):
+            with self.subTest(flake_exit=flake_exit, fallback=fallback):
                 result = subprocess.run(
                     ["bash", "-c", script, "bash", str(SCRIPT.with_name("direnv.sh"))],
-                    env={**self.environment, "TEST_GH_EXIT": str(login_exit)},
+                    env={
+                        **self.environment,
+                        "TEST_GH_EXIT": "7",
+                        "TEST_FLAKE_EXIT": str(flake_exit),
+                        "TEST_FALLBACK": str(fallback),
+                    },
                     capture_output=True,
                     text=True,
                 )
-                self.assertEqual(result.returncode, expected_exit, result.stderr)
+                self.assertEqual(result.returncode, flake_exit, result.stderr)
+                if flake_exit or fallback:
+                    self.assertIn("nix-github-auth && direnv reload", result.stderr)
+                    self.assertIn("gh auth login --hostname github.com", result.stderr)
+                else:
+                    self.assertEqual(result.stderr, "")
                 self.assertNotIn("test_first_credential", result.stdout + result.stderr)
 
 
