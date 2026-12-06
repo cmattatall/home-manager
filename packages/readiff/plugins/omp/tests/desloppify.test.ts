@@ -28,6 +28,9 @@ test('guidance reaches first, subsequent, and subagent requests', async () => {
     assert.match(result.message.content, /Provide a URL the user can open on their local machine/)
     assert.match(result.message.content, /Local, non-cloud previews need no authentication/)
     assert.match(result.message.content, /Ask before exposing private content publicly/)
+    assert.match(result.message.content, /use the documented thing as a black box/)
+    assert.match(result.message.content, /Migration, rollout, deployment, development, and feature plans NEVER belong in READMEs/)
+    assert.match(result.message.content, /Omit CI workflow filenames and job names, claims that the component is tested in CI, specific unit or integration test names/)
   }
   assert.deepEqual(messages, [])
 })
