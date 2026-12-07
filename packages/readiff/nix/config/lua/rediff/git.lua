@@ -221,6 +221,42 @@ function M.entries(root, comparison)
 	return result
 end
 
+local function untracked_line_count(root, path, attribute)
+	if attribute == "unset" then
+		return 0
+	end
+	if attribute ~= "unspecified" and attribute ~= "set" then
+		return nil
+	end
+	local file = root .. "/" .. path
+	local stat = vim.uv.fs_lstat(file)
+	if not stat or stat.type ~= "file" then
+		return nil
+	end
+	local large_file = stat.size > 2 * 1024 * 1024
+	local text
+	if large_file then
+		local fd = assert(vim.uv.fs_open(file, "r", 0))
+		local prefix, err = vim.uv.fs_read(fd, 8000, 0)
+		assert(vim.uv.fs_close(fd))
+		text = assert(prefix, err)
+	else
+		text = worktree(root, path)
+	end
+	-- Git's automatic binary detection examines the first 8000 bytes.
+	if attribute == "unspecified" and text:sub(1, 8000):find("\0", 1, true) then
+		return 0
+	end
+	if large_file then
+		return nil
+	end
+	local _, lines = text:gsub("\n", "")
+	if #text > 0 and text:sub(-1) ~= "\n" then
+		lines = lines + 1
+	end
+	return lines
+end
+
 function M.line_totals(root, entries, comparison)
 	local totals = { added = 0, deleted = 0 }
 	if comparison and M.is_live(comparison) and not M.local_group(comparison) then
@@ -270,9 +306,24 @@ function M.line_totals(root, entries, comparison)
 		add_diff({ "--cached" })
 		add_diff({})
 	end
+	local untracked = {}
 	for _, entry in ipairs(entries) do
 		if entry.group == "untracked" then
-			add_diff({}, entry.path)
+			table.insert(untracked, entry.path)
+		end
+	end
+	if #untracked > 0 then
+		local input = table.concat(untracked, "\0") .. "\0"
+		local output = M.run(root, { "check-attr", "-z", "--stdin", "diff" }, input)
+		local attributes = vim.split(output, "\0", { plain = true })
+		for index = 1, #attributes - 1, 3 do
+			local path, attribute = attributes[index], attributes[index + 2]
+			local added = untracked_line_count(root, path, attribute)
+			if added then
+				totals.added = totals.added + added
+			else
+				add_diff({}, path)
+			end
 		end
 	end
 	return totals

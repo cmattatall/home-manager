@@ -2449,6 +2449,21 @@ function M.open(root, comparison)
 	if not order_labels[s.order_by] then
 		s.order_by = "priority"
 	end
+	local ok, changes = pcall(function()
+		if waiting_for_conflicts then
+			return {
+				entries = {},
+				all_entries = {},
+				line_totals = { added = 0, deleted = 0 },
+				reference = comparison and git.comparison_label(comparison) or git.reference(root),
+			}
+		end
+		return read_changes(s)
+	end)
+	if not ok then
+		vim.uv.fs_unlink(lock_path(directory))
+		error(changes, 0)
+	end
 	M.state = s
 	reviews[root] = s
 	vim.cmd.tabnew()
@@ -2560,15 +2575,6 @@ function M.open(root, comparison)
 				M.show(((s.index or 1) - 2) % #s.entries + 1)
 			end
 		end, "Previous file")
-	end
-	local changes
-	if waiting_for_conflicts then
-		changes = {
-			entries = {},
-			all_entries = {},
-			line_totals = { added = 0, deleted = 0 },
-			reference = comparison and git.comparison_label(comparison) or git.reference(root),
-		}
 	end
 	M.refresh(nil, changes)
 	api.nvim_set_current_win(s.tree_win)

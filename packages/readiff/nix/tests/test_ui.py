@@ -2155,6 +2155,17 @@ class EditorUI(unittest.TestCase):
         self.assertEqual(original_checkout, checkout_state(self.root))
 
     def test_review_totals_include_all_git_groups_and_survive_filtering(self):
+        Path(self.root, ".gitattributes").write_text(
+            "forced-binary.txt -diff\nforced-text.bin diff\ndriver.txt diff=custom\n"
+        )
+        subprocess.run(["git", "-C", self.root, "add", ".gitattributes"], check=True)
+        subprocess.run(
+            ["git", "-C", self.root, "commit", "-qm", "Diff attributes"], check=True
+        )
+        Path(self.root, "forced-binary.txt").write_text("omit\nthese\nlines\n")
+        Path(self.root, "forced-text.bin").write_bytes(b"one\0\ntwo")
+        Path(self.root, "driver.txt").write_text("custom\ndriver\n")
+        Path(self.root, "link.txt").symlink_to("plan.md")
         Path(self.root, "staged.bin").write_bytes(b"\0binary\n")
         subprocess.run(
             ["git", "-C", self.root, "add", "auth.lua", "staged.bin"], check=True
@@ -2163,7 +2174,9 @@ class EditorUI(unittest.TestCase):
         auth.write_text(auth.read_text().replace("M.timeout = 30", "M.timeout = 60"))
         Path(self.root, "odd\tname\n.txt").write_text("one\ntwo\nthree")
         Path(self.root, "empty.txt").touch()
-        Path(self.root, "untracked.bin").write_bytes(b"\0binary\n")
+        with Path(self.root, "untracked.bin").open("wb") as binary:
+            binary.write(b"\0binary\n")
+            binary.truncate(3 * 1024 * 1024)
         for index in range(45):
             Path(self.root, f"empty-{index:02}.txt").touch()
         editor = self.launch(self.root)
@@ -2174,9 +2187,9 @@ class EditorUI(unittest.TestCase):
                 self.lua(editor, "return vim.api.nvim_buf_get_lines(s.tree_header_buf, 0, 1, false)[1]"),
             )
 
-        assert_totals(8, 5)
+        assert_totals(13, 5)
         self.assertEqual(
-            [" 53 files", " Order by: Review priority", " (change: o)"],
+            [" 57 files", " Order by: Review priority", " (change: o)"],
             self.lua(editor, "return vim.api.nvim_buf_get_lines(s.tree_header_buf, 1, -1, false)"),
         )
         tree = editor.current.window
@@ -2203,7 +2216,7 @@ class EditorUI(unittest.TestCase):
             if reload_theme:
                 editor.command("colorscheme rose-pine")
             editor.command("redraw!")
-            for text, color in (("+8", 0x4ADE80), ("−5", 0xF87171)):
+            for text, color in (("+13", 0x4ADE80), ("−5", 0xF87171)):
                 cell = editor.exec_lua(
                     """
                     local s = require('rediff.review').state
@@ -2219,20 +2232,45 @@ class EditorUI(unittest.TestCase):
                 self.assertTrue(cell[1]["bold"])
 
         self.keys(editor, "/auth<CR>")
-        assert_totals(8, 5)
+        assert_totals(13, 5)
         Path(self.root, "plan.md").write_text("first\nsecond\nthird\nfourth\n")
         self.wait_for(
             editor,
-            "vim.api.nvim_buf_get_lines(s.tree_header_buf, 0, 1, false)[1] == ' +10  −5'",
+            "vim.api.nvim_buf_get_lines(s.tree_header_buf, 0, 1, false)[1] == ' +15  −5'",
         )
         self.keys(editor, "/<C-u>no-matching-path<CR>")
         self.assertEqual(0, self.lua(editor, "return #s.entries"))
-        assert_totals(10, 5)
+        assert_totals(15, 5)
         subprocess.run(["git", "-C", self.root, "add", "-A"], check=True)
         self.keys(editor, "<Esc> R")
-        assert_totals(10, 5)
+        assert_totals(15, 5)
         self.keys(editor, ":View merged<CR>")
-        assert_totals(10, 5)
+        assert_totals(15, 5)
+
+    @unittest.skipIf(os.getuid() == 0, "Root can read files with mode 000")
+    def test_failed_review_scan_preserves_editing_and_can_be_retried(self):
+        unreadable = Path(self.root, "unreadable.txt")
+        unreadable.write_text("generated output\n")
+        unreadable.chmod(0)
+        self.addCleanup(unreadable.chmod, 0o600)
+        editor = self.launch(self.root, file="auth.lua")
+        layout = editor.funcs.winlayout()
+        tabs = len(editor.api.list_tabpages())
+
+        self.keys(editor, ":Review<CR>")
+        self.assertIn("unreadable.txt", editor.vars["startup_notice"])
+        self.assertIsNone(self.lua(editor, "return r.state"))
+        self.assertEqual(layout, editor.funcs.winlayout())
+        self.assertEqual(tabs, len(editor.api.list_tabpages()))
+        self.assertIsNone(editor.exec_lua("return require('rediff.review').lock_owner_pid(...)", self.root))
+
+        unreadable.chmod(0o600)
+        self.keys(editor, ":Review<CR>")
+        self.assertEqual(4, self.lua(editor, "return #s.entries"))
+        self.assertEqual({"added": 5, "deleted": 4}, self.lua(editor, "return s.line_totals"))
+        self.assertIsNotNone(self.lua(editor, "return s.current"))
+        self.keys(editor, ":ReviewLeave<CR>")
+        self.assertEqual(layout, editor.funcs.winlayout())
 
     def test_review_totals_wrap_and_header_resizes_with_sidebar(self):
         subprocess.run(["git", "-C", self.root, "add", "-A"], check=True)
