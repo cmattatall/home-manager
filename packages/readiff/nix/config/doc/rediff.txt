@@ -881,9 +881,12 @@ set RUST_SRC_PATH to use sources matching a different project toolchain.
 The Nix server automatically fetches missing flake inputs. A statusline spinner
 shows "Fetching flake inputs" while it works; editing remains available.
 On Linux with a systemd user manager, all of your readiff language servers
-share one memory limit of half the machine's RAM, across every readiff
-instance. A server that would exceed it is stopped, so a large repository
-cannot exhaust the host's memory. Elsewhere, servers run without this limit.
+share a memory limit of 4 GiB or 25% of physical RAM, whichever is smaller,
+across every readiff instance. Reaching the limit can terminate a language
+server and interrupt indexing or navigation. Other workloads can still exhaust
+the host's memory. The limit requires successful systemd user-manager setup.
+Starting readiff applies the limit to language servers already in the shared
+slice. Other platforms run language servers without this limit.
 Configure your terminal to send Option+Enter as Alt/Meta+Enter; use gd if it
 sends plain Enter instead. Insert-mode editing is unchanged.
 

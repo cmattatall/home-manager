@@ -20,11 +20,7 @@ local function tick()
 	end
 end
 
--- In a large repository, one language server can use several gigabytes, and
--- every readiff instance starts its own. On a host without swap, running out
--- of memory stalls the whole machine for hours before the kernel OOM killer
--- acts. One memory-capped slice for all of this user's readiff language
--- servers makes the kernel kill a server instead.
+-- Editors share a budget to leave room for builds and agents on the same host.
 local language_server_slice = "rediff-lsp.slice"
 
 local function cap_language_server_memory()
@@ -33,7 +29,15 @@ local function cap_language_server_memory()
 		return
 	end
 
-	local set_limit = { "systemctl", "--user", "set-property", "--runtime", language_server_slice, "MemoryMax=50%" }
+	local memory_limit = math.min(4 * 1024 ^ 3, math.floor(vim.uv.get_total_memory() / 4))
+	local set_limit = {
+		"systemctl",
+		"--user",
+		"set-property",
+		"--runtime",
+		language_server_slice,
+		"MemoryMax=" .. string.format("%.0f", memory_limit),
+	}
 	if vim.system(set_limit):wait().code ~= 0 then
 		return
 	end
