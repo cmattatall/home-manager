@@ -213,10 +213,37 @@ class EditorUI(unittest.TestCase):
         self.keys(editor, "<Esc>")
         self.assertEqual("unchanged", editor.vars["copied"])
         menu = editor.funcs.menu_info("PopUp", "n")["submenus"]
-        self.assertIn("Copy Permalink", menu)
+        self.assertIn("Git: Copy permalink", menu)
+        menu = [
+            name for name in menu
+            if editor.funcs.menu_info("PopUp." + name, "n").get("enabled", False)
+        ]
         right_click()
-        self.keys(editor, "<Down>" * (menu.index("Copy Permalink") + 1) + "<CR>")
+        self.keys(editor, "<Down>" * (menu.index("Git: Copy permalink") + 1) + "<CR>")
         return editor.vars["copied"]
+
+    def select_symbol_action(self, editor, window, line, column, label):
+        position = editor.funcs.screenpos(window, line, column + 1)
+        self.assertGreater(position["row"], 0)
+        editor.options["mousetime"] = 0
+
+        def right_click():
+            for action in ("press", "release"):
+                editor.api.input_mouse(
+                    "right", action, "", 0,
+                    position["row"] - 1, position["col"] - 1,
+                )
+            pump(editor)
+
+        right_click()
+        self.keys(editor, "<Esc>")
+        menu = editor.funcs.menu_info("PopUp", "n")["submenus"]
+        self.assertIn("LSP: Peek definition", menu)
+        self.assertIn("LSP: Go to definition", menu)
+        self.assertNotIn("Go to definition", menu)
+        self.assertNotIn("How-to disable mouse", menu)
+        right_click()
+        self.keys(editor, "<Down>" * (menu.index(label) + 1) + "<CR>")
 
     def wait_for(self, editor, condition, timeout=8):
         deadline = time.monotonic() + timeout
@@ -5123,8 +5150,12 @@ class EditorUI(unittest.TestCase):
                 right_click(window, menu_line)
                 self.keys(editor, "<Esc>")
                 menu = editor.funcs.menu_info("PopUp", "n")["submenus"]
-                self.assertIn("Git: open pr", menu)
+                self.assertIn("Git: Open PR", menu)
                 self.assertIn("Git: blame", menu)
+                menu = [
+                    name for name in menu
+                    if editor.funcs.menu_info("PopUp." + name, "n").get("enabled", False)
+                ]
                 right_click(window, menu_line)
                 self.keys(editor, "<Down>" * (menu.index(command) + 1) + "<CR>")
             self.wait_for(
@@ -5142,7 +5173,7 @@ class EditorUI(unittest.TestCase):
         )
         popup("Git: blame", "Review Test", menu_line=5)
         self.keys(editor, "q")
-        popup("Git: open pr", "/pull/81", menu_line=5)
+        popup("Git: Open PR", "/pull/81", menu_line=5)
         links = editor.exec_lua(
             "local urls = {}; for _,m in ipairs(vim.api.nvim_buf_get_extmarks(0,-1,0,-1,{details=true})) do if m[4].url then table.insert(urls,m[4].url) end end; return urls"
         )
@@ -5156,7 +5187,7 @@ class EditorUI(unittest.TestCase):
         right_click(editor.current.window.handle, 1)
         self.keys(editor, "<Esc>")
         menu = editor.funcs.menu_info("PopUp", "n")["submenus"]
-        self.assertNotIn("Git: open pr", menu)
+        self.assertNotIn("Git: Open PR", menu)
         self.assertNotIn("Git: blame", menu)
         row = editor.current.buffer[:].index(links[0]) + 1
         editor.current.window.cursor = (row, 0)
@@ -5174,19 +5205,19 @@ class EditorUI(unittest.TestCase):
         self.assertIn("auth.lua:5", "\n".join(editor.current.buffer[:]))
         self.keys(editor, "qq")
         self.lua(editor, "vim.api.nvim_set_current_win(s.new_win)")
-        popup("Git: open pr", "Not committed yet", menu_line=5)
+        popup("Git: Open PR", "Not committed yet", menu_line=5)
         self.keys(editor, "q")
         popup("Git: blame", "Not committed yet", menu_line=5)
         self.keys(editor, "q")
         right_click(self.lua(editor, "return s.tree_win"), 1)
         self.keys(editor, "<Esc>")
         menu = editor.funcs.menu_info("PopUp", "n")["submenus"]
-        self.assertNotIn("Git: open pr", menu)
+        self.assertNotIn("Git: Open PR", menu)
         self.assertNotIn("Git: blame", menu)
         editor.command("ReviewLeave")
         popup("Git: blame", "Not committed yet", menu_line=5)
         self.keys(editor, "q")
-        popup("Git: open pr", "/pull/81", menu_line=3)
+        popup("Git: Open PR", "/pull/81", menu_line=3)
         self.keys(editor, "q")
         response.write_text("")
         popup("Git pr", "No pull request")
@@ -5488,7 +5519,8 @@ class EditorUI(unittest.TestCase):
                 editor.current.window.cursor = [line, column]
                 panes = editor.eval("winlayout()")
                 source_window = editor.current.window.handle
-                self.keys(editor, " l")
+                self.lua(editor, "vim.api.nvim_set_current_win(s.tree_win)")
+                self.select_symbol_action(editor, source_window, line, column, "LSP: Peek definition")
                 self.wait_for(editor, "vim.b.lsp_floating_preview ~= nil")
                 self.assertEqual(source_window, editor.current.window.handle)
                 self.assertEqual([line, column], list(editor.current.window.cursor))
@@ -5544,6 +5576,20 @@ class EditorUI(unittest.TestCase):
             index, subprocess.check_output(["git", "-C", self.root, "write-tree"])
         )
 
+    def test_lsp_go_to_definition_menu_jumps_to_clicked_symbol(self):
+        Path(self.root, "caller.lua").write_text(
+            'local auth = require("auth")\n'
+            'auth.authorize({})\n'
+            'auth.refresh({})\n'
+        )
+        editor = self.launch(self.root, file="caller.lua")
+        self.wait_for(editor, "#vim.lsp.get_clients({bufnr=0,method='textDocument/definition'}) > 0")
+        editor.current.window.cursor = [3, 5]
+        self.select_symbol_action(editor, editor.current.window.handle, 2, 5, "LSP: Go to definition")
+        self.wait_for(editor, "vim.fn.expand('%:t') == 'auth.lua'")
+        self.assertEqual(3, editor.current.window.cursor[0])
+        self.assertIn("function M.authorize", editor.current.line)
+
     def test_definition_preview_is_manual_by_default_and_auto_can_be_toggled(self):
         Path(self.root, "caller.lua").write_text(
             'local auth = require("auth")\n'
@@ -5561,7 +5607,8 @@ class EditorUI(unittest.TestCase):
         editor.command("doautocmd CursorHold")
         pump(editor)
         self.assertIsNone(self.lua(editor, "return vim.b.lsp_floating_preview"))
-        self.keys(editor, " l")
+        editor.current.window.cursor = [3, 5]
+        self.select_symbol_action(editor, source_window, cursor[0], cursor[1], "LSP: Peek definition")
         self.wait_for(editor, "vim.b.lsp_floating_preview ~= nil")
 
         def assert_preview(symbol):
@@ -8087,8 +8134,11 @@ func greeting() string {
             self.assertEqual([["unchanged"], "v"], editor.vars["copied"])
             menu = editor.funcs.menu_info("PopUp", "n")["submenus"]
             self.assertIn("Inspect", menu)
+            self.assertNotIn("How-to disable mouse", menu)
+            self.assertNotIn("LSP: Peek definition", menu)
+            self.assertFalse(editor.funcs.menu_info("PopUp.LSP: Go to definition", "n")["enabled"])
             self.assertEqual(expected is not None, "Copy Relative Path" in menu)
-            self.assertEqual(expected is not None, "Copy Permalink" in menu)
+            self.assertEqual(expected is not None, "Git: Copy permalink" in menu)
             if expected is None:
                 return
             editor.api.input_mouse(

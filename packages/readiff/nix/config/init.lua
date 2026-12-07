@@ -322,6 +322,8 @@ require("telescope").setup({
 local navigation = require("rediff.navigation")
 navigation.setup_definitions()
 vim.api.nvim_create_autocmd("MenuPopup", { callback = navigation.context_menu })
+vim.cmd([[aunmenu PopUp.How-to\ disable\ mouse]])
+vim.cmd([[aunmenu PopUp.-2-]])
 for _, binding in ipairs({
 	{ "<leader>e", "Explorer", navigation.explorer, "Focus explorer" },
 	{ "<leader>d", "FocusDiff", navigation.diff, "Focus diff/editor" },

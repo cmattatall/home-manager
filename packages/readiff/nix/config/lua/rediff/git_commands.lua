@@ -263,9 +263,9 @@ local function help()
 	vim.list_extend(lines, {
 		"",
 		"Right-click menu · source lines",
-		"  Copy Permalink  Copy the clicked line's commit-pinned URL",
-		"  Git: open pr    Show the clicked line's PR links",
-		"  Git: blame      Show the clicked line's author, date and commit",
+		"  Git: Copy permalink  Copy the clicked line's commit-pinned URL",
+		"  Git: Open PR         Show the clicked line's PR links",
+		"  Git: blame           Show the clicked line's author, date and commit",
 		"",
 		"Shortcuts inside Git windows",
 		"  p               Show PR links in line/full-file blame",

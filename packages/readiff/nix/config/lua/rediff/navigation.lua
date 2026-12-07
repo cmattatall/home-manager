@@ -32,9 +32,10 @@ end
 
 function M.context_menu()
 	context_target = nil
+	pcall(vim.cmd, [[nunmenu PopUp.LSP:\ Peek\ definition]])
 	pcall(vim.cmd, [[nunmenu PopUp.Copy\ Relative\ Path]])
-	pcall(vim.cmd, [[nunmenu PopUp.Copy\ Permalink]])
-	pcall(vim.cmd, [[nunmenu PopUp.Git:\ open\ pr]])
+	pcall(vim.cmd, [[nunmenu PopUp.Git:\ Copy\ permalink]])
+	pcall(vim.cmd, [[nunmenu PopUp.Git:\ Open\ PR]])
 	pcall(vim.cmd, [[nunmenu PopUp.Git:\ blame]])
 	local mouse = vim.fn.getmousepos()
 	if mouse.winid == 0 or mouse.line == 0 then
@@ -46,7 +47,7 @@ function M.context_menu()
 			[[nnoremenu <silent> 1.10 PopUp.Copy\ Relative\ Path <Cmd>lua require('rediff.navigation').copy_tree_path()<CR>]]
 		)
 		vim.cmd(
-			[[nnoremenu <silent> 1.20 PopUp.Copy\ Permalink <Cmd>lua require('rediff.navigation').copy_tree_link()<CR>]]
+			[[nnoremenu <silent> 1.20 PopUp.Git:\ Copy\ permalink <Cmd>lua require('rediff.navigation').copy_tree_link()<CR>]]
 		)
 		return
 	end
@@ -55,8 +56,9 @@ function M.context_menu()
 	local is_snapshot = s and s.current and (buf == s.old_buf or buf == s.new_buf)
 	local is_file = vim.bo[buf].buftype == "" and api.nvim_buf_get_name(buf) ~= ""
 	if is_file or is_snapshot then
-		vim.cmd([[nnoremenu <silent> 1.10 PopUp.Copy\ Permalink <Cmd>Git copy-link<CR>]])
-		vim.cmd([[nnoremenu <silent> 1.20 PopUp.Git:\ open\ pr <Cmd>Git pr<CR>]])
+		vim.cmd([[nnoremenu <silent> 1.5 PopUp.LSP:\ Peek\ definition <Cmd>DefinitionPreview<CR>]])
+		vim.cmd([[nnoremenu <silent> 1.10 PopUp.Git:\ Copy\ permalink <Cmd>Git copy-link<CR>]])
+		vim.cmd([[nnoremenu <silent> 1.20 PopUp.Git:\ Open\ PR <Cmd>Git pr<CR>]])
 		vim.cmd([[nnoremenu <silent> 1.30 PopUp.Git:\ blame <Cmd>Git blame-line<CR>]])
 	end
 end
@@ -384,6 +386,10 @@ function M.definition(peek, automatic, method)
 end
 
 function M.setup_definitions()
+	-- Preserve the original name for Neovim's LSP menu enable/disable handler.
+	vim.cmd([[aunmenu PopUp.Go\ to\ definition]])
+	vim.cmd([[menutrans Go\ to\ definition LSP:\ Go\ to\ definition]])
+	vim.cmd([[anoremenu 1.6 PopUp.Go\ to\ definition <Cmd>lua vim.lsp.buf.definition()<CR>]])
 	local function peek()
 		local expand = preview_win and api.nvim_win_is_valid(preview_win)
 		local ok, err = pcall(M.definition, expand and true or "preview")
