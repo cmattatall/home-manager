@@ -147,13 +147,22 @@ function M.entries(root, comparison)
 		if comparison.base == comparison.head then
 			return {}
 		end
-		local args = { "diff", "--name-status", "--no-renames", "-z" }
+		local args = { "diff", "--name-status", "--find-renames", "-z" }
 		vim.list_extend(args, comparison_arguments(comparison))
 		table.insert(args, "--")
 		local fields = paths(root, args)
 		local statuses = {}
-		for i = 1, #fields, 2 do
-			statuses[fields[i + 1]] = fields[i]
+		local rename_sources = {}
+		local i = 1
+		while i <= #fields do
+			local status = fields[i]:sub(1, 1)
+			statuses[fields[i + 1]] = status
+			i = i + 2
+			if status == "R" then
+				statuses[fields[i]] = status
+				rename_sources[fields[i]] = fields[i - 1]
+				i = i + 1
+			end
 		end
 		if comparison.base == "changes" or comparison.head == "changes" then
 			for _, path in ipairs(paths(root, { "ls-files", "--others", "--exclude-standard", "-z" })) do
@@ -178,6 +187,7 @@ function M.entries(root, comparison)
 				path = path,
 				group = "branch",
 				status = statuses[path],
+				renamed_from = rename_sources[path],
 				base = comparison.base,
 				head = comparison.head,
 				base_ref = comparison.base_ref,
@@ -261,19 +271,25 @@ function M.line_totals(root, entries, comparison)
 	local totals = { added = 0, deleted = 0 }
 	if comparison and M.is_live(comparison) and not M.local_group(comparison) then
 		for _, entry in ipairs(entries) do
-			local old = endpoint_content(root, comparison.base, entry.path)
-			local new = endpoint_content(root, comparison.head, entry.path)
-			if not old:find("\0", 1, true) and not new:find("\0", 1, true) then
-				for _, hunk in ipairs(vim.diff(old, new, { result_type = "indices" })) do
-					totals.added = totals.added + hunk[4]
-					totals.deleted = totals.deleted + hunk[2]
+			-- A rename counts once, at its destination, as the diff from its source.
+			local is_rename_source = entry.status == "R" and not entry.renamed_from
+			if not is_rename_source then
+				local old = endpoint_content(root, comparison.base, entry.renamed_from or entry.path)
+				local new = endpoint_content(root, comparison.head, entry.path)
+				if not old:find("\0", 1, true) and not new:find("\0", 1, true) then
+					for _, hunk in ipairs(vim.diff(old, new, { result_type = "indices" })) do
+						totals.added = totals.added + hunk[4]
+						totals.deleted = totals.deleted + hunk[2]
+					end
 				end
 			end
 		end
 		return totals
 	end
+
+	-- Detect renames like M.entries does, so a moved file counts only its edited lines.
 	local function add_diff(revisions, untracked_path)
-		local args = { "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z" }
+		local args = { "diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--numstat", "-z" }
 		if untracked_path then
 			vim.list_extend(args, { "--no-index", "--", "/dev/null", root .. "/" .. untracked_path })
 		else
@@ -290,7 +306,7 @@ function M.line_totals(root, entries, comparison)
 				totals.added = totals.added + tonumber(added)
 				totals.deleted = totals.deleted + tonumber(deleted)
 			end
-			-- No-index records with different paths have two extra NUL-delimited fields.
+			-- Renames and no-index records with different paths have two extra NUL-delimited fields.
 			index = index + (path == "" and 3 or 1)
 		end
 	end

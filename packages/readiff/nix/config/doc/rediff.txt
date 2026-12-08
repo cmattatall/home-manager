@@ -116,8 +116,8 @@ Scripts should use :Git diff. Normal-mode gd still finds symbol definitions.
 This is an exact endpoint diff, not a merge-base (three-dot) comparison.
 Commit refs are resolved to fixed SHAs when opened. Space R refreshes those same
 commits. :git refresh-refs resolves the current comparison's expressions again.
-Comparisons between two commits exclude local changes. Renames appear as a
-deletion and addition.
+Comparisons between two commits exclude local changes. Renames list both paths
+with an R badge, and the line totals count only a moved file's edited lines.
 Split/merged views, file/hunk navigation, filtering, and annotations work as in
 Review. Historical comparisons disable staging, reverting, and :fs/:fu. :Review
 returns to worktree changes. Space q leaves for editing. Notes retain their snapshots.

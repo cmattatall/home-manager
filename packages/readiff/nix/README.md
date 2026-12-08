@@ -58,7 +58,8 @@ The left pane shows BASE and the right shows TARGET. This compares
 the two endpoints directly, not their merge base, and excludes local changes.
 Both refs are pinned to SHAs until you run `:git diff` again. Split/merged views,
 navigation, filtering, and annotations remain available; staging and reverting
-are disabled. Renames appear as a deletion and addition. **`:Review`** returns
+are disabled. Renames list both paths with an `R` badge, and the line totals
+count only a moved file's edited lines. **`:Review`** returns
 to staged/unstaged worktree changes, preserving notes and their original snapshots.
 
 Omit refs from `:git diff` or `:git base` to open the searchable commit graph.

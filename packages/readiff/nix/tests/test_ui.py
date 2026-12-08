@@ -2247,6 +2247,65 @@ class EditorUI(unittest.TestCase):
         self.keys(editor, ":View merged<CR>")
         assert_totals(15, 5)
 
+    def test_review_totals_count_only_edited_lines_of_renamed_files(self):
+        subprocess.run(["git", "-C", self.root, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", self.root, "commit", "-qm", "Baseline"], check=True)
+        subprocess.run(["git", "-C", self.root, "mv", "auth.lua", "session.lua"], check=True)
+        session = Path(self.root, "session.lua")
+        session.write_text(session.read_text().replace("M.timeout = 30", "M.timeout = 60"))
+        subprocess.run(["git", "-C", self.root, "add", "session.lua"], check=True)
+        editor = self.launch(self.root)
+
+        self.assertEqual(
+            [["auth.lua", "R"], ["session.lua", "R"]],
+            self.lua(editor, "return vim.tbl_map(function(e) return {e.path, e.status} end, s.entries)"),
+        )
+        self.assertEqual({"added": 1, "deleted": 1}, self.lua(editor, "return s.line_totals"))
+
+    def test_comparisons_pair_renamed_files_and_count_only_edited_lines(self):
+        def git(*args):
+            return subprocess.check_output(["git", "-C", self.root, *args], text=True).strip()
+
+        git("add", "-A")
+        git("commit", "-qm", "Baseline")
+        base = git("rev-parse", "HEAD")
+        git("mv", "auth.lua", "session.lua")
+        session = Path(self.root, "session.lua")
+        session.write_text(session.read_text().replace("M.timeout = 30", "M.timeout = 60"))
+        git("commit", "-qam", "Move auth")
+        tip = git("rev-parse", "HEAD")
+        session.write_text(session.read_text().replace("M.retries = 3", "M.retries = 5"))
+        editor = self.launch(self.root)
+
+        renamed = {"auth.lua": "R", "session.lua": "R"}
+        one_edit = {"added": 1, "deleted": 1}
+        two_edits = {"added": 2, "deleted": 2}
+        cases = [
+            (base, tip, one_edit),
+            (tip, base, one_edit),
+            (base, "changes", two_edits),
+            ("changes", base, two_edits),
+        ]
+        for old_ref, new_ref, totals in cases:
+            with self.subTest(base=old_ref, target=new_ref):
+                actual = editor.exec_lua(
+                    """
+                    local git = require('rediff.git')
+                    local root, base, head = ...
+                    local comparison = {base=base, head=head}
+                    local entries = git.entries(root, comparison)
+                    local statuses = vim.empty_dict()
+                    for _, entry in ipairs(entries) do
+                        statuses[entry.path] = entry.status
+                    end
+                    return {statuses, git.line_totals(root, entries, comparison)}
+                    """,
+                    self.root,
+                    old_ref,
+                    new_ref,
+                )
+                self.assertEqual([renamed, totals], actual)
+
     @unittest.skipIf(os.getuid() == 0, "Root can read files with mode 000")
     def test_failed_review_scan_preserves_editing_and_can_be_retried(self):
         unreadable = Path(self.root, "unreadable.txt")
