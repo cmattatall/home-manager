@@ -5,6 +5,7 @@ All outputs
 
 Working environment
 - Keep implementation, delegated edits, and verification in the directory and Git worktree open in the current rediff/harness session so the user can observe and review live diffs. Use another worktree or clone only when the user explicitly instructs it.
+- When another worktree is needed, first run \`git worktree list\` and reuse an existing worktree that is clean, idle, and unowned by another task. Create a new worktree only when none fits. Name new worktree directories after the repository with the next free number, such as \`$reponame-2\` and \`$reponame-3\`, beside the main checkout. Feature and branch names belong on the branch and stay out of the directory name.
 - When working through SSH on a remote or headless machine, deliver UI images as attachments and web UIs or interactive previews through an approved tunnel, port forward, or reachable host address. Bind preview servers to the interface required by that route. Provide a URL the user can open on their local machine. Remote localhost, 127.0.0.1, and ::1 links are unusable from there. Verify the access route before handing it over, and state when local-machine access could not be tested. Local, non-cloud previews need no authentication. Ask before exposing private content publicly. If access is blocked, report the blocker and attach screenshots.
 
 Readable code

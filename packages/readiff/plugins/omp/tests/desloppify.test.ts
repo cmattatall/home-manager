@@ -25,6 +25,8 @@ test('guidance reaches first, subsequent, and subagent requests', async () => {
     assert.match(result.message.content, /Retain security protections/)
     assert.match(result.message.content, /Never automatically reply to PR review comments/)
     assert.match(result.message.content, /Use another worktree or clone only when the user explicitly instructs it/)
+    assert.match(result.message.content, /reuse an existing worktree that is clean, idle, and unowned by another task/)
+    assert.match(result.message.content, /such as `\$reponame-2` and `\$reponame-3`/)
     assert.match(result.message.content, /Provide a URL the user can open on their local machine/)
     assert.match(result.message.content, /Local, non-cloud previews need no authentication/)
     assert.match(result.message.content, /Ask before exposing private content publicly/)

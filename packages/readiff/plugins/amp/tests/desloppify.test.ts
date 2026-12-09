@@ -23,6 +23,8 @@ test('guidance reaches every thread and turn without an editor or workspace', as
   assert.match(first.message.content, /Do not use semicolons to join English clauses/)
   assert.match(first.message.content, /Retain security protections/)
   assert.match(first.message.content, /Use another worktree or clone only when the user explicitly instructs it/)
+  assert.match(first.message.content, /reuse an existing worktree that is clean, idle, and unowned by another task/)
+  assert.match(first.message.content, /such as `\$reponame-2` and `\$reponame-3`/)
   assert.match(first.message.content, /When working through SSH on a remote or headless machine/)
   assert.match(first.message.content, /approved tunnel, port forward, or reachable host address/)
   assert.match(first.message.content, /state when local-machine access could not be tested/)
