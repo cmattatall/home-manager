@@ -152,15 +152,18 @@ function M.entries(root, comparison)
 		table.insert(args, "--")
 		local fields = paths(root, args)
 		local statuses = {}
-		local rename_sources = {}
+		local renames = {}
 		local i = 1
 		while i <= #fields do
 			local status = fields[i]:sub(1, 1)
-			statuses[fields[i + 1]] = status
+			local path = fields[i + 1]
+			statuses[path] = status
 			i = i + 2
 			if status == "R" then
-				statuses[fields[i]] = status
-				rename_sources[fields[i]] = fields[i - 1]
+				local destination = fields[i]
+				statuses[destination] = status
+				renames[path] = { renamed_to = destination }
+				renames[destination] = { renamed_from = path }
 				i = i + 1
 			end
 		end
@@ -183,11 +186,13 @@ function M.entries(root, comparison)
 		table.sort(names)
 		local result = {}
 		for _, path in ipairs(names) do
+			local rename = renames[path] or {}
 			table.insert(result, {
 				path = path,
 				group = "branch",
 				status = statuses[path],
-				renamed_from = rename_sources[path],
+				renamed_from = rename.renamed_from,
+				renamed_to = rename.renamed_to,
 				base = comparison.base,
 				head = comparison.head,
 				base_ref = comparison.base_ref,
@@ -218,12 +223,16 @@ function M.entries(root, comparison)
 				i = i + 1
 			else
 				local status = fields[i]:sub(1, 1)
-				table.insert(result, { path = fields[i + 1], group = group, status = status })
+				local path = fields[i + 1]
 				i = i + 2
 				if status == "R" then
-					-- Keep per-path snapshots/staging for the two sides of a rename.
-					table.insert(result, { path = fields[i], group = group, status = status })
+					-- Both sides stay listed so S can stage each path on its own.
+					local destination = fields[i]
+					table.insert(result, { path = path, renamed_to = destination, group = group, status = status })
+					table.insert(result, { path = destination, renamed_from = path, group = group, status = status })
 					i = i + 1
+				else
+					table.insert(result, { path = path, group = group, status = status })
 				end
 			end
 		end
@@ -272,8 +281,7 @@ function M.line_totals(root, entries, comparison)
 	if comparison and M.is_live(comparison) and not M.local_group(comparison) then
 		for _, entry in ipairs(entries) do
 			-- A rename counts once, at its destination, as the diff from its source.
-			local is_rename_source = entry.status == "R" and not entry.renamed_from
-			if not is_rename_source then
+			if not entry.renamed_to then
 				local old = endpoint_content(root, comparison.base, entry.renamed_from or entry.path)
 				local new = endpoint_content(root, comparison.head, entry.path)
 				if not old:find("\0", 1, true) and not new:find("\0", 1, true) then
@@ -364,12 +372,16 @@ function M.snapshot(root, entry, buffer_text)
 		new = worktree(root, entry.path)
 		patch = vim.diff(old, new, { result_type = "unified", ctxlen = 3 })
 	else
+		-- Both sides of a rename show the moved file's edits. The saved patch
+		-- stays per path because S stages each side of a rename separately.
+		local old_path = entry.renamed_from or entry.path
+		local new_path = entry.renamed_to or entry.path
 		if entry.group == "branch" then
-			old = endpoint_content(root, entry.base, entry.path)
-			new = endpoint_content(root, entry.head, entry.path)
+			old = endpoint_content(root, entry.base, old_path)
+			new = endpoint_content(root, entry.head, new_path)
 		else
-			old = blob(root, entry.group == "staged" and "HEAD" or "", entry.path)
-			new = entry.group == "staged" and blob(root, "", entry.path) or worktree(root, entry.path)
+			old = blob(root, entry.group == "staged" and "HEAD" or "", old_path)
+			new = entry.group == "staged" and blob(root, "", new_path) or worktree(root, new_path)
 		end
 		local args =
 			{ "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--binary", "--unified=3" }
@@ -397,6 +409,8 @@ function M.snapshot(root, entry, buffer_text)
 	return {
 		id = id,
 		path = entry.path,
+		renamed_from = entry.renamed_from,
+		renamed_to = entry.renamed_to,
 		group = entry.group,
 		base = entry.base,
 		head = head,
@@ -483,6 +497,8 @@ function M.stage(root, snapshot, change)
 	local patch = snapshot.patch
 	if change then
 		assert(not patch:find("\ndeleted file mode ", 1, true), "Deleted files must be staged or unstaged with S")
+		local is_rename = snapshot.renamed_from or snapshot.renamed_to
+		assert(not is_rename, "Renamed files must be staged or unstaged with S")
 		patch = highlighted_patch(snapshot, change)
 	end
 	assert(patch ~= "", "No patch to stage")
@@ -500,6 +516,8 @@ end
 function M.revert(root, snapshot, side, first, last)
 	assert(not snapshot.base, "Reverting is unavailable in base/commit comparisons; use :Review for reverting")
 	assert(snapshot.group ~= "buffer", "Refresh to current Git changes before reverting")
+	local is_rename = snapshot.renamed_from or snapshot.renamed_to
+	assert(not is_rename, "Unstage the rename with S before reverting its hunks")
 	M.validate(root, snapshot)
 	local patch = snapshot.patch
 	if snapshot.group == "untracked" then

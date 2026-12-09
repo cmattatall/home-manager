@@ -58,8 +58,8 @@ The left pane shows BASE and the right shows TARGET. This compares
 the two endpoints directly, not their merge base, and excludes local changes.
 Both refs are pinned to SHAs until you run `:git diff` again. Split/merged views,
 navigation, filtering, and annotations remain available; staging and reverting
-are disabled. Renames list both paths with an `R` badge, and the line totals
-count only a moved file's edited lines. **`:Review`** returns
+are disabled. Renames list both paths with an `R` badge and show only the moved
+file's edits. **`:Review`** returns
 to staged/unstaged worktree changes, preserving notes and their original snapshots.
 
 Omit refs from `:git diff` or `:git base` to open the searchable commit graph.
@@ -452,8 +452,9 @@ automatic display is disabled.
 The orange arrow identifies the hunk that **s** stages or unstages in either
 layout. Nearby highlighted hunks remain separate. An all-green new file is one
 hunk, so **s** stages it and advances to the next unstaged hunk.
-Empty/deleted files require **S**. Renames
-are shown as deletion/addition pairs. Stage before commenting if possible:
+Empty/deleted files require **S**. Both paths of a rename show the moved file's
+edits. **S** stages or unstages one path of the rename, and its hunks cannot be
+staged or reverted individually. Stage before commenting if possible:
 staging changes the index comparison and can make existing anchors stale.
 
 **Option+Left/Up/h/k** moves backward by a word; **Option+Right/Down/l/j** moves

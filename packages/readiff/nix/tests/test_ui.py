@@ -2247,13 +2247,16 @@ class EditorUI(unittest.TestCase):
         self.keys(editor, ":View merged<CR>")
         assert_totals(15, 5)
 
-    def test_review_totals_count_only_edited_lines_of_renamed_files(self):
-        subprocess.run(["git", "-C", self.root, "add", "-A"], check=True)
-        subprocess.run(["git", "-C", self.root, "commit", "-qm", "Baseline"], check=True)
-        subprocess.run(["git", "-C", self.root, "mv", "auth.lua", "session.lua"], check=True)
+    def test_staged_renames_show_only_edited_lines(self):
+        def git(*args):
+            return subprocess.check_output(["git", "-C", self.root, *args], text=True)
+
+        git("add", "-A")
+        git("commit", "-qm", "Baseline")
+        git("mv", "auth.lua", "session.lua")
         session = Path(self.root, "session.lua")
         session.write_text(session.read_text().replace("M.timeout = 30", "M.timeout = 60"))
-        subprocess.run(["git", "-C", self.root, "add", "session.lua"], check=True)
+        git("add", "session.lua")
         editor = self.launch(self.root)
 
         self.assertEqual(
@@ -2261,6 +2264,40 @@ class EditorUI(unittest.TestCase):
             self.lua(editor, "return vim.tbl_map(function(e) return {e.path, e.status} end, s.entries)"),
         )
         self.assertEqual({"added": 1, "deleted": 1}, self.lua(editor, "return s.line_totals"))
+
+        for index, path in ((1, "auth.lua"), (2, "session.lua")):
+            with self.subTest(path=path):
+                self.lua(editor, f"r.show({index})")
+                header = self.lua(editor, "return vim.api.nvim_buf_get_lines(s.summary_buf, 0, 1, false)[1]")
+                self.assertIn(f"{path}  +1  −1 · Hunk 1 of 1", header)
+                self.assertEqual(
+                    [["M.timeout = 30"], ["M.timeout = 60"]],
+                    self.lua(editor, """
+                        local change = s.diff.changes[1]
+                        return {
+                            vim.api.nvim_buf_get_lines(s.old_buf, change.original.start_line - 1, change.original.end_line - 1, false),
+                            vim.api.nvim_buf_get_lines(s.new_buf, change.modified.start_line - 1, change.modified.end_line - 1, false),
+                        }
+                    """),
+                )
+
+        # Viewing a renamed file must be able to mark its hunk seen.
+        self.wait_for(editor, """(function()
+            local a = require('rediff.awareness')
+            local captured = (a.get(s.root).current or {})['staged\\0session.lua']
+            local shown = a.describe(vim.diff(s.current.old, s.current.new, {ctxlen=0}))
+            return captured ~= nil and vim.deep_equal(captured.ids, shown.ids)
+        end)()""")
+
+        hunk_error = self.lua(editor, """
+            local ok, err = pcall(require('rediff.git').stage, s.root, s.current, s.diff.changes[1])
+            return not ok and err:match('Renamed files must be staged or unstaged with S')
+        """)
+        self.assertTrue(hunk_error)
+
+        self.lua(editor, "require('rediff.git').stage(s.root, s.current)")
+        self.assertEqual("D\tauth.lua\n", git("diff", "--cached", "--name-status", "--no-renames"))
+        self.assertEqual("session.lua\n", git("ls-files", "--others", "--exclude-standard"))
 
     def test_comparisons_pair_renamed_files_and_count_only_edited_lines(self):
         def git(*args):
@@ -2295,16 +2332,25 @@ class EditorUI(unittest.TestCase):
                     local comparison = {base=base, head=head}
                     local entries = git.entries(root, comparison)
                     local statuses = vim.empty_dict()
+                    local file_totals = vim.empty_dict()
                     for _, entry in ipairs(entries) do
                         statuses[entry.path] = entry.status
+                        local snapshot = git.snapshot(root, entry)
+                        local counts = {added=0, deleted=0}
+                        for _, hunk in ipairs(vim.diff(snapshot.old, snapshot.new, {result_type='indices'})) do
+                            counts.added = counts.added + hunk[4]
+                            counts.deleted = counts.deleted + hunk[2]
+                        end
+                        file_totals[entry.path] = counts
                     end
-                    return {statuses, git.line_totals(root, entries, comparison)}
+                    return {statuses, file_totals, git.line_totals(root, entries, comparison)}
                     """,
                     self.root,
                     old_ref,
                     new_ref,
                 )
-                self.assertEqual([renamed, totals], actual)
+                each_side = {"auth.lua": totals, "session.lua": totals}
+                self.assertEqual([renamed, each_side, totals], actual)
 
     @unittest.skipIf(os.getuid() == 0, "Root can read files with mode 000")
     def test_failed_review_scan_preserves_editing_and_can_be_retried(self):

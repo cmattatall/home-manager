@@ -54,18 +54,31 @@ function M.capture(root, callback)
 			callback(nil)
 		end
 	end
-	run({ "-c", "status.renames=false", "status", "--porcelain=v1", "-z", "--untracked-files=all" }, function(output)
+	run({ "-c", "status.renames=true", "status", "--porcelain=v1", "-z", "--untracked-files=all" }, function(output)
 		local entries, result = {}, {}
-		for record in output:gmatch("[^%z]+") do
+		local records = vim.split(output, "\0", { plain = true, trimempty = true })
+		local index = 1
+		while index <= #records do
+			local record = records[index]
 			local x, y, path = record:sub(1, 1), record:sub(2, 2), record:sub(4)
+			index = index + 1
+			-- Review shows both sides of a rename as the moved file's edits.
+			local source
+			if x == "R" or y == "R" then
+				source = records[index]
+				index = index + 1
+			end
 			if x == "?" then
 				table.insert(entries, { group = "untracked", path = path })
 			else
-				if x ~= " " then
-					table.insert(entries, { group = "staged", path = path })
-				end
-				if y ~= " " then
-					table.insert(entries, { group = "unstaged", path = path })
+				for _, side in ipairs({ { x, "staged" }, { y, "unstaged" } }) do
+					local status, group = side[1], side[2]
+					if status == "R" then
+						table.insert(entries, { group = group, path = source, renamed_to = path })
+						table.insert(entries, { group = group, path = path, renamed_from = source })
+					elseif status ~= " " then
+						table.insert(entries, { group = group, path = path })
+					end
 				end
 			end
 		end
@@ -93,11 +106,12 @@ function M.capture(root, callback)
 				vim.schedule(next_entry)
 				return
 			end
+			local rename_counterpart = entry.renamed_from or entry.renamed_to
 			local args = {
 				"diff",
 				"--no-ext-diff",
 				"--no-textconv",
-				"--no-renames",
+				rename_counterpart and "--find-renames" or "--no-renames",
 				"--no-color",
 				"--diff-algorithm=myers",
 				"--unified=0",
@@ -106,7 +120,7 @@ function M.capture(root, callback)
 			if entry.group == "staged" then
 				table.insert(args, "--cached")
 			end
-			vim.list_extend(args, { "--", entry.path })
+			vim.list_extend(args, { "--", entry.path, rename_counterpart })
 			run(args, function(patch)
 				result[key(entry)] = M.describe(patch)
 				next_entry()

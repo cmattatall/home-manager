@@ -117,7 +117,7 @@ This is an exact endpoint diff, not a merge-base (three-dot) comparison.
 Commit refs are resolved to fixed SHAs when opened. Space R refreshes those same
 commits. :git refresh-refs resolves the current comparison's expressions again.
 Comparisons between two commits exclude local changes. Renames list both paths
-with an R badge, and the line totals count only a moved file's edited lines.
+with an R badge and show only the moved file's edits.
 Split/merged views, file/hunk navigation, filtering, and annotations work as in
 Review. Historical comparisons disable staging, reverting, and :fs/:fu. :Review
 returns to worktree changes. Space q leaves for editing. Notes retain their snapshots.
@@ -494,8 +494,9 @@ S toggles the selected/displayed file.
 UNSTAGED stages; STAGED unstages. These actions apply immediately, change only
 the index, and reject stale snapshots. Inside ordinary files/notes, s/S still
 edit text. An all-green new file is one hunk: s stages it and advances to the next
-unstaged hunk (or unstages it from STAGED). Empty/deleted files need S; renames
-use delete/add pairs.
+unstaged hunk (or unstages it from STAGED). Empty/deleted files need S. Both
+paths of a rename show the moved file's edits. S stages or unstages one path of
+the rename, and its hunks cannot be staged or reverted individually.
 
 r in either source pane immediately discards the Git hunk at the cursor.
 Select a range with v/V/Ctrl-v then r to discard all Git hunks it intersects,
