@@ -12,6 +12,8 @@ in
     {
       imports = [ homeModules.default ];
 
+      home.sessionPath = [ "$HOME/.local/bin" ];
+
       # Keep Amp current without moving the rest of the profile off stable.
       nixpkgs.overlays = [
         (_: prev: {
