@@ -26,6 +26,14 @@ complete. Pushed branches or chained PR bases alone are not a completed GitHub
 stack. If `gh stack` is unavailable, report the blocker rather than substituting
 a manual GitHub PR workflow.
 
+## Reporting published PRs
+
+Name every published PR with its full URL, such as
+https://github.com/owner/repo/pull/42, so the reader opens it with one click. A
+PR number, branch name, or title alone sends the reader searching GitHub. These
+links belong in replies and progress updates. Keep them out of source code,
+READMEs, and other repository files.
+
 ## PR descriptions
 
 PR descriptions must explain that PR's purpose, approach, and validation. They
