@@ -779,6 +779,8 @@ PANES AND VIEW                                                   *rediff-view*
 :view split shows old/new panes; :view merged shows deleted rows above new text.
 :view toggles while retaining file/hunk and notes. Merged deletions are virtual:
 use split for exact old-side selections. Old-side search/note jumps do this for you.
+Review reopens each worktree with the layout chosen there with :view. A jump that
+switches to split for you does not replace that choice.
 
   Space E               Toggle filesystem tree; focus-only in Review
   Cmd-w h/j/k/l         Focus adjacent pane (macOS); Cmd-w w cycles

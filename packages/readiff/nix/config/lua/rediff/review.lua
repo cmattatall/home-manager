@@ -689,6 +689,18 @@ function M.show(index, snapshot, keep_fold)
 	awareness.render()
 end
 
+local function layout_path(directory)
+	return directory .. "/layout.json"
+end
+
+local function saved_layout(directory)
+	local layout = feedback.read(layout_path(directory))
+	if layout ~= "split" and layout ~= "merged" then
+		return "split"
+	end
+	return layout
+end
+
 function M.view(layout)
 	local s = assert(M.active(), "Enter Review first")
 	layout = layout or (s.layout == "merged" and "split" or "merged")
@@ -726,6 +738,14 @@ function M.view(layout)
 	s.annotation_id = annotation_id
 	api.nvim_set_current_win(api.nvim_win_is_valid(focus) and focus or s.new_win)
 	render_comments(false, s)
+end
+
+-- Only a chosen layout is remembered for the worktree. Automatic switches, such
+-- as the one that reveals an old-side anchor, must not replace that choice.
+function M.choose_view(layout)
+	M.view(layout)
+	local s = state()
+	feedback.write(layout_path(s.directory), s.layout)
 end
 
 local function filter_positions(path, query)
@@ -2577,6 +2597,9 @@ function M.open(root, comparison)
 		end, "Previous file")
 	end
 	M.refresh(nil, changes)
+	-- Review always opens its panes side by side, so the worktree's remembered
+	-- choice is applied once the first file is rendered.
+	M.view(saved_layout(directory))
 	api.nvim_set_current_win(s.tree_win)
 	harness.move_pane(s.previous_tab)
 	require("rediff.live").start(s)
@@ -2871,7 +2894,7 @@ function M.setup()
 	api.nvim_create_user_command(
 		"View",
 		guard(function(opts)
-			M.view(opts.args ~= "" and opts.args or nil)
+			M.choose_view(opts.args ~= "" and opts.args or nil)
 		end),
 		{
 			nargs = "?",

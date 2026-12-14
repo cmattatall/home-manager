@@ -16,6 +16,7 @@ revdiff parity.
   Headless runs open neither. Startup does not send feedback or change the index.
 - **:view split** / **:view merged** selects side-by-side or unified presentation;
   **:view** toggles. Merged deletions are display-only; use split to select old text.
+  Review reopens each worktree with the layout chosen there.
   Difftastic supplies syntax-aware token highlights, with green additions and red
   deletions. Native text alignment and Git staging stay independent; tool failures
   or oversized files retain ordinary text highlights.

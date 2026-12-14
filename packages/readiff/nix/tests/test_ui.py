@@ -461,6 +461,45 @@ class EditorUI(unittest.TestCase):
         self.assertEqual("verbose", editor.funcs.getcmdline())
         self.keys(editor, "<C-c>")
 
+    def test_view_choice_reopens_with_its_own_worktree(self):
+        other = Path(self.directory.name, "other-worktree")
+        subprocess.run(
+            ["git", "-C", self.root, "worktree", "add", "-b", "other", str(other)],
+            check=True,
+            capture_output=True,
+        )
+        Path(other, "auth.lua").write_text("local M = {}\nreturn M\n")
+        editor = self.launch(self.root)
+        self.keys(editor, ":view merged<CR>")
+        self.close_editor(editor)
+
+        editor = self.launch(self.root)
+        self.assertEqual(
+            ["merged", True],
+            self.lua(editor, "return {s.layout, s.old_win == nil}"),
+        )
+        self.keys(editor, ":worktree switch other<CR>")
+        self.wait_for(editor, f"s and s.root == {json.dumps(str(other))}")
+        self.assertEqual(
+            ["split", True],
+            self.lua(editor, "return {s.layout, s.old_win ~= nil}"),
+        )
+        self.keys(editor, ":worktree switch main<CR>")
+        self.wait_for(editor, f"s and s.root == {json.dumps(self.root)}")
+        self.assertEqual("merged", self.lua(editor, "return s.layout"))
+        # Switches that reveal old-side content leave the chosen layout alone.
+        self.lua(editor, "r.view('split')")
+        self.close_editor(editor)
+
+        editor = self.launch(self.root)
+        self.assertEqual("merged", self.lua(editor, "return s.layout"))
+        self.keys(editor, ":view<CR>")
+        self.assertEqual("split", self.lua(editor, "return s.layout"))
+        self.close_editor(editor)
+
+        editor = self.launch(self.root)
+        self.assertEqual("split", self.lua(editor, "return s.layout"))
+
     def test_comparison_stack_navigates_pinned_refs_without_changing_checkout(self):
         def git(*args):
             return subprocess.check_output(
