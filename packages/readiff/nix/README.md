@@ -266,8 +266,8 @@ your nixpkgs, including its Neovim and plugin versions. Update the editor with
    saved notes from tree/diff panes; counts work (**3}**). Ordinary files and
    annotation text keep native paragraph motions.
    Jumps show the original snapshot; **Space R** returns to current files.
-   **:ReviewComments** also opens the picker. **q**
-   retains its normal macro-recording behavior in annotations.
+   **:ReviewComments** also opens the picker. **Q** records macros, and plain
+   **q** does nothing so a stray press cannot start a recording.
 6. Accepted/completed delivery removes the sent notes, preserving newer notes
    and edits. Pending, failed, and local-only batches remain in this editor
    process; a fresh launch starts without annotations. Submitted payloads and
