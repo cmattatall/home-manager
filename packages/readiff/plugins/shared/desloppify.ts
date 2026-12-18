@@ -45,6 +45,10 @@ export const cleanupRequest = `Desloppify the current work: simplify its structu
 
 Use any scope I have explicitly named. Otherwise inspect this thread's changes, including its uncommitted edits and branch diff against the appropriate base. Do not assume every change in a shared checkout belongs to this thread. If the scope cannot be identified, ask for the target rather than sweeping the repository.
 
-Read the surrounding code and relevant callers before editing. Apply the coding and writing preferences supplied by the plugin. Remove unnecessary concepts before polishing their syntax. Keep useful comments, safeguards, and regression tests. Do not introduce features, change supported behavior, or delete meaningful tests to make the patch smaller. Flag any simplification that would require a behavior change instead of silently making it.
+Read the surrounding code and relevant callers before editing. Apply the coding and writing preferences supplied by the plugin. Remove unnecessary concepts before polishing their syntax.
+
+Make comments terse. Cut each one to the shortest wording that keeps its reason, and delete comments the code already makes clear. A comment describes only the code beside it. Remove implementation details that callers do not rely on, and remove non-local information such as other files, callers, tickets, threads, plans, and change history. Move a reason that belongs elsewhere to the code that owns it or to the commit message.
+
+Keep useful comments, safeguards, and regression tests. Do not introduce features, change supported behavior, or delete meaningful tests to make the patch smaller. Flag any simplification that would require a behavior change instead of silently making it.
 
 Make the edits, then run the relevant formatter, checks, and existing tests. Review the final diff for accidental behavior changes and unrelated edits. Remove scratch probes. Report the meaningful simplifications and what was verified in a short response. Leave unrelated work and staging untouched. This command does not authorize committing, pushing, or deploying.`

@@ -47,6 +47,8 @@ test('desloppify submits a scoped cleanup and requires an active thread', async 
   assert.equal(messages[0].type, 'user-message')
   assert.match(messages[0].content, /preserving behavior and public contracts/)
   assert.match(messages[0].content, /ask for the target rather than sweeping the repository/)
+  assert.match(messages[0].content, /Make comments terse/)
+  assert.match(messages[0].content, /remove non-local information/)
   assert.match(messages[0].content, /run the relevant formatter, checks, and existing tests/)
   assert.match(messages[0].content, /does not authorize committing, pushing, or deploying/)
 
