@@ -241,6 +241,32 @@ token entries still take precedence over the general `github.com` entry.
 After configuration, retry the failing Nix command or run `direnv reload` in the
 project. Treat output from `nix config show` as sensitive because it includes tokens.
 
+### Add private modules
+
+Work files that must stay out of this public repository live in the private flake
+`github:cmattatall/home-manager-private`. Add `--private` to an installer command
+to install its Home Manager module as well:
+
+```sh
+./scripts/install-home-manager.sh --private
+./scripts/install-home-manager.sh --host user@hostname --private
+```
+
+Nix on the target must be able to read the private repository. On a machine
+without this profile yet, authenticate with:
+
+```sh
+gh auth login --hostname github.com
+nix run github:cmattatall/home-manager#nix-github-auth
+```
+
+Remote installs pin the private flake in `~/home.nix` beside the public pin, and
+`hm_pull` updates both. Local installs build from the private flake's latest
+`main`, so pass `--private` on every local run. To add the private flake to a host
+that already has `~/home.nix`, move that file aside and install again with
+`--private`. Private files still end up in the world-readable Nix store, so keep
+credentials out of the private flake too.
+
 ## Project environments
 
 The Mac and personal `development-node` profiles enable Zsh and direnv with

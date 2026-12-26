@@ -94,6 +94,7 @@ NIX_IMPL = """
       echo "HM_USERNAME=$HM_USERNAME"
       echo "HM_HOME=$HM_HOME"
       echo "HM_CONFIG_FILE=$HM_CONFIG_FILE"
+      echo "HM_PRIVATE_FLAKE_REF=$HM_PRIVATE_FLAKE_REF"
     } >"$MOCK_DIR/nix-build.env"
     [ -z "${MOCK_BUILD_FAIL:-}" ] || exit 1
     out=
@@ -363,6 +364,20 @@ class InstallHomeManagerTest(SandboxTest):
         )
         self.assertEqual(list(self.sb.tmp.iterdir()), [])
 
+    def test_private_adds_the_resolved_private_flake_to_local_and_ssh_installs(self):
+        self.sb.nixos()
+        self.sb.nix_on_path()
+        r = self.sb.run(INSTALL_HM, "--private")
+        self.assertOk(r)
+        self.assertEqual(
+            self.sb.build_env()["HM_PRIVATE_FLAKE_REF"],
+            "github:cmattatall/home-manager-private/" + self.sb.env["MOCK_REVISION"],
+        )
+
+        r = self.sb.run(INSTALL_HM, "--host", "dev-node", "--private", MOCK_RESOLVE_FAIL="1")
+        self.assertFailed(r, "nix-github-auth")
+        self.assertEqual(self.sb.calls("ssh")[-1][-1], "bash -s -- --remote --private")
+
     def test_macos_arm64_with_off_path_nix(self):
         nix = self.sb.nix_off_path()
         r = self.sb.run(INSTALL_HM, MOCK_OS="Darwin", MOCK_ARCH="arm64")
@@ -557,6 +572,33 @@ class RemoteHomeManagerTest(SandboxTest):
         self.assertEqual(len(self.sb.calls("activate")), 1)
         self.assertEqual(list(self.sb.tmp.iterdir()), [])
         self.assertEqual(list(home.glob(".home.nix.*")), [])
+
+    def test_remote_private_pins_and_imports_the_private_flake(self):
+        r = self.sb.run(self.installer, "--remote", "--private")
+        self.assertOk(r)
+        config = self.sb.home / "home.nix"
+        generated = config.read_text()
+        revision = self.sb.env["MOCK_REVISION"]
+        self.assertIn(
+            '  private = builtins.getFlake (\n'
+            '    "github:cmattatall/home-manager-private"\n'
+            f'    + "/{revision}"\n'
+            '  );\n'
+            'in\n',
+            generated,
+        )
+        self.assertIn("imports = [ personal.homeModules.development-node private.homeModules.default ];", generated)
+        subprocess.check_call(
+            [shutil.which("nix-instantiate"), "--parse", str(config)],
+            stdout=subprocess.DEVNULL, timeout=20,
+        )
+        self.assertEqual(self.sb.build_env()["HM_CONFIG_FILE"], str(config))
+
+    def test_unreachable_private_flake_creates_no_config(self):
+        r = self.sb.run(self.installer, "--remote", "--private", MOCK_RESOLVE_FAIL="1")
+        self.assertFailed(r, "nix-github-auth")
+        self.assertFalse((self.sb.home / "home.nix").exists())
+        self.assertEqual(self.sb.calls("activate"), [])
 
     def test_remote_keeps_fleet_ownership_check(self):
         for state in ("loaded", "error"):
