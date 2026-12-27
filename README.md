@@ -243,8 +243,8 @@ project. Treat output from `nix config show` as sensitive because it includes to
 
 ### Add private modules
 
-Work files that must stay out of this public repository live in the private flake
-`github:cmattatall/home-manager-private`. Add `--private` to an installer command
+Work files that must stay out of this public repository live in the private
+GitHub repository `cmattatall/home-manager-private`. Add `--private` to an installer command
 to install its Home Manager module as well:
 
 ```sh
@@ -252,13 +252,15 @@ to install its Home Manager module as well:
 ./scripts/install-home-manager.sh --host user@hostname --private
 ```
 
-Nix on the target must be able to read the private repository. On a machine
-without this profile yet, authenticate with:
+The installer and `hm_pull` first try the GitHub token saved on the target by
+[nix-github-auth](#authenticate-nix-to-github). If that fails, they report it and
+try SSH. Either one is enough.
 
-```sh
-gh auth login --hostname github.com
-nix run github:cmattatall/home-manager#nix-github-auth
-```
+To rely on SSH, load your key locally with `ssh-add`. `--host` with `--private`
+forwards your SSH agent to the target. When you log in to run `hm_pull` yourself,
+connect with `ssh -A` or set `ForwardAgent yes` for that host. Forward your agent
+only to hosts you trust, because their administrators can use it while you are
+connected.
 
 Remote installs pin the private flake in `~/home.nix` beside the public pin, and
 `hm_pull` updates both. Local installs build from the private flake's latest

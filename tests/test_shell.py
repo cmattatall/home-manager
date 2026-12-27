@@ -533,41 +533,67 @@ class HomeManagerAliasTest(StartupTestBase):
                     "<switch>", "<-b>", "<backup>", "<-f>", f"<{config}>",
                 ])
 
-    def test_hm_pull_updates_the_private_pin_only_after_resolving_both(self) -> None:
+    def test_hm_pull_reads_the_private_flake_by_token_then_ssh(self) -> None:
         old_public, new_public = "a" * 40, "b" * 40
         old_private, new_private = "c" * 40, "d" * 40
-        original = (
-            'let\n'
-            '  personal = builtins.getFlake (\n'
-            '    "git+https://github.com/cmattatall/home-manager.git"\n'
-            f'    + "?rev={old_public}"\n'
-            '  );\n'
-            '  private = builtins.getFlake (\n'
-            '    "github:cmattatall/home-manager-private"\n'
-            f'    + "/{old_private}"\n'
-            '  );\n'
-            'in {}\n'
+
+        def configuration(public: str, private_flake: str, private_pin: str) -> str:
+            return (
+                'let\n'
+                '  personal = builtins.getFlake (\n'
+                '    "git+https://github.com/cmattatall/home-manager.git"\n'
+                f'    + "?rev={public}"\n'
+                '  );\n'
+                '  private = builtins.getFlake (\n'
+                f'    "{private_flake}"\n'
+                f'    + "{private_pin}"\n'
+                '  );\n'
+                'in {}\n'
+            )
+
+        token_flake = "github:cmattatall/home-manager-private"
+        ssh_flake = "git+ssh://git@github.com/cmattatall/home-manager-private.git?ref=main"
+        originals = {
+            "token": configuration(old_public, token_flake, f"/{old_private}"),
+            "ssh": configuration(old_public, ssh_flake, f"&rev={old_private}"),
+        }
+        updated_by_token = configuration(new_public, token_flake, f"/{new_private}")
+        updated_by_ssh = configuration(new_public, ssh_flake, f"&rev={new_private}")
+
+        # Nix reports success with the cached revision when authentication fails.
+        reject = (
+            'if [ -z "${XDG_CACHE_HOME:-}" ] || [ -n "$(ls -A "$XDG_CACHE_HOME")" ]; then\n'
+            f'    printf {old_private}; exit 0\n'
+            'fi\n'
+            'exit 1\n'
         )
+        nix_stubs = {
+            "token works": f"printf {new_private}",
+            "token rejected": f'case "$*" in *git+ssh:*) printf {new_private}; exit 0 ;; esac\n{reject}',
+            "both rejected": reject,
+        }
         _write_stub(self.stub_dir, "git", f'printf "{new_public}\\trefs/heads/main\\n"')
         _write_stub(self.stub_dir, "home-manager", 'echo switched')
         config = self.home / "home.nix"
+
         for shell in filter(None, [BASH, ZSH]):
-            with self.subTest(shell=shell, private="resolves"):
-                config.write_text(original)
-                _write_stub(self.stub_dir, "nix", f'printf "{new_private}"')
-                result = self.run_shell(shell, self.ordinary_dir, shell, "hm_pull\n")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                expected = original.replace(old_public, new_public).replace(old_private, new_private)
-                self.assertEqual(config.read_text(), expected)
-                self.assertEqual(result.stdout, "switched\n")
-            with self.subTest(shell=shell, private="unreachable"):
-                config.write_text(original)
-                _write_stub(self.stub_dir, "nix", 'exit 1')
-                result = self.run_shell(shell, self.ordinary_dir, shell, "hm_pull\n")
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("nix-github-auth", result.stderr)
-                self.assertEqual(config.read_text(), original)
-                self.assertEqual(result.stdout, "")
+            for original_access, original in originals.items():
+                for access, nix_stub in nix_stubs.items():
+                    with self.subTest(shell=shell, original=original_access, access=access):
+                        config.write_text(original)
+                        _write_stub(self.stub_dir, "nix", nix_stub)
+                        result = self.run_shell(shell, self.ordinary_dir, shell, "hm_pull\n")
+                        self.assertEqual("trying SSH" in result.stderr, access != "token works")
+                        if access == "both rejected":
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertIn("ssh -A", result.stderr)
+                            self.assertEqual(config.read_text(), original)
+                            self.assertEqual(result.stdout, "")
+                            continue
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        expected = updated_by_token if access == "token works" else updated_by_ssh
+                        self.assertEqual(config.read_text(), expected)
+                        self.assertEqual(result.stdout, "switched\n")
 
     def test_hm_pull_rejects_invalid_revisions_and_ambiguous_pins(self) -> None:
         _write_stub(self.stub_dir, "home-manager", 'echo unexpected-activation; exit 0')

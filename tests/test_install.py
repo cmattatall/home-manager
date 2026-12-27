@@ -47,8 +47,11 @@ MOCKS = {
     "ssh": """
         log ssh "$@"
         [ -z "${MOCK_SSH_RC:-}" ] || exit "$MOCK_SSH_RC"
-        [ "$1" = -T ] && [ "$2" = -- ] || exit 2
-        shift 3
+        [ "$1" = -T ] || exit 2
+        shift
+        if [ "$1" = -A ]; then shift; fi
+        [ "$1" = -- ] || exit 2
+        shift 2
         export MOCK_UID=1000 MOCK_USER=remote-user MOCK_OS=Linux MOCK_ARCH=x86_64
         exec bash -c "$*"
     """,
@@ -84,6 +87,10 @@ NIX_IMPL = """
             exec "$REAL_NIX" "$@"
         fi
         [ -z "${MOCK_RESOLVE_FAIL:-}" ] || exit 1
+        case " $* " in
+          *github:cmattatall/home-manager-private*)
+            [ -z "${MOCK_TOKEN_REJECTED:-}" ] || exit 1 ;;
+        esac
         printf '%s\\n' "$MOCK_REVISION"
         exit 0 ;;
     esac
@@ -367,16 +374,23 @@ class InstallHomeManagerTest(SandboxTest):
     def test_private_adds_the_resolved_private_flake_to_local_and_ssh_installs(self):
         self.sb.nixos()
         self.sb.nix_on_path()
-        r = self.sb.run(INSTALL_HM, "--private")
-        self.assertOk(r)
-        self.assertEqual(
-            self.sb.build_env()["HM_PRIVATE_FLAKE_REF"],
-            "github:cmattatall/home-manager-private/" + self.sb.env["MOCK_REVISION"],
-        )
+        revision = self.sb.env["MOCK_REVISION"]
+        for token_rejected, expected_ref in (
+            ("", f"github:cmattatall/home-manager-private/{revision}"),
+            ("1", f"git+ssh://git@github.com/cmattatall/home-manager-private.git?ref=main&rev={revision}"),
+        ):
+            with self.subTest(token_rejected=token_rejected):
+                r = self.sb.run(INSTALL_HM, "--private", MOCK_TOKEN_REJECTED=token_rejected)
+                self.assertOk(r)
+                self.assertEqual(self.sb.build_env()["HM_PRIVATE_FLAKE_REF"], expected_ref)
+                self.assertEqual("trying SSH" in r.stderr, bool(token_rejected))
 
         r = self.sb.run(INSTALL_HM, "--host", "dev-node", "--private", MOCK_RESOLVE_FAIL="1")
-        self.assertFailed(r, "nix-github-auth")
-        self.assertEqual(self.sb.calls("ssh")[-1][-1], "bash -s -- --remote --private")
+        self.assertFailed(r, "ssh-add")
+        self.assertEqual(
+            self.sb.calls("ssh")[-1],
+            ["-T", "-A", "--", "dev-node", "bash -s -- --remote --private"],
+        )
 
     def test_macos_arm64_with_off_path_nix(self):
         nix = self.sb.nix_off_path()
@@ -574,15 +588,15 @@ class RemoteHomeManagerTest(SandboxTest):
         self.assertEqual(list(home.glob(".home.nix.*")), [])
 
     def test_remote_private_pins_and_imports_the_private_flake(self):
-        r = self.sb.run(self.installer, "--remote", "--private")
+        r = self.sb.run(self.installer, "--remote", "--private", MOCK_TOKEN_REJECTED="1")
         self.assertOk(r)
         config = self.sb.home / "home.nix"
         generated = config.read_text()
         revision = self.sb.env["MOCK_REVISION"]
         self.assertIn(
             '  private = builtins.getFlake (\n'
-            '    "github:cmattatall/home-manager-private"\n'
-            f'    + "/{revision}"\n'
+            '    "git+ssh://git@github.com/cmattatall/home-manager-private.git?ref=main"\n'
+            f'    + "&rev={revision}"\n'
             '  );\n'
             'in\n',
             generated,
@@ -596,7 +610,7 @@ class RemoteHomeManagerTest(SandboxTest):
 
     def test_unreachable_private_flake_creates_no_config(self):
         r = self.sb.run(self.installer, "--remote", "--private", MOCK_RESOLVE_FAIL="1")
-        self.assertFailed(r, "nix-github-auth")
+        self.assertFailed(r, "ssh-add")
         self.assertFalse((self.sb.home / "home.nix").exists())
         self.assertEqual(self.sb.calls("activate"), [])
 

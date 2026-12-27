@@ -3,7 +3,8 @@
 # user. Usage: scripts/install-home-manager.sh [--remote | --host HOST] [--private] [profile]
 # --remote works without a checkout: create a pinned ~/home.nix and activate it.
 # --host runs that installation over SSH using the target account and platform.
-# --private adds the private flake's module, which needs Nix GitHub credentials.
+# --private adds the private flake's module. It tries the machine's GitHub token
+# and then SSH. With --host, it forwards the local SSH agent to the target.
 #
 # The profile defaults to the native one (development-node, macbook or
 # macbook-intel); home.username/home.homeDirectory come from `id -un`/$HOME.
@@ -23,7 +24,8 @@ die() {
 }
 say() { echo "install-home-manager: $*"; }
 
-private_flake=github:cmattatall/home-manager-private
+private_token_flake=github:cmattatall/home-manager-private
+private_ssh_flake='git+ssh://git@github.com/cmattatall/home-manager-private.git?ref=main'
 
 remote=false
 private=false
@@ -46,7 +48,7 @@ while [ "$#" -gt 0 ]; do
 		echo "Default: build and activate the local checkout."
 		echo "--remote: create ~/home.nix pinned to published main and activate it (requires Nix)."
 		echo "--host HOST: run --remote over SSH as HOST (user@hostname or SSH alias)."
-		echo "--private: also install $private_flake (requires Nix GitHub credentials)."
+		echo "--private: also install $private_token_flake (uses the GitHub token, then SSH)."
 		exit 0 ;;
 	development-node|macbook|macbook-intel)
 		[ -z "$profile" ] || die "specify only one profile"
@@ -58,15 +60,17 @@ done
 if [ -n "$host" ]; then
 	[ "$remote" = false ] || die "use either --host or --remote"
 	remote_command='bash -s -- --remote'
+	ssh_options=(-T)
 	if [ "$private" = true ]; then
 		remote_command="$remote_command --private"
+		ssh_options+=(-A)
 	fi
 	# Only the profile allowlist above may contribute remote shell syntax.
 	if [ -n "$profile" ]; then
 		remote_command="$remote_command $profile"
 	fi
 	say "installing published main on $host"
-	exec ssh -T -- "$host" "$remote_command" < "$here/$(basename "$0")"
+	exec ssh "${ssh_options[@]}" -- "$host" "$remote_command" < "$here/$(basename "$0")"
 fi
 
 [ "$(id -u)" != 0 ] || die "run as a normal user, not root"
@@ -127,14 +131,26 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/install-home-manager.XXXXXX")
 pending_config=
 trap 'rm -rf "$tmp"; if [ -n "$pending_config" ]; then rm -f "$pending_config"; fi' EXIT
 
-private_revision=
-private_flake_ref=
+resolve_flake_revision() {
+	# With a populated cache, Nix hides failed authentication by reusing an old revision.
+	XDG_CACHE_HOME="$tmp/empty-cache" "$nix" --extra-experimental-features 'nix-command flakes' \
+		eval --impure --raw --expr "(builtins.getFlake \"$1\").rev"
+}
+
+private_flake=
+private_pin=
 if [ "$private" = true ]; then
-	private_revision=$("$nix" --extra-experimental-features 'nix-command flakes' \
-		eval --refresh --impure --raw --expr "(builtins.getFlake \"$private_flake\").rev") ||
-		die "could not read $private_flake. Authenticate Nix to GitHub with 'gh auth login --hostname github.com' and 'nix run github:cmattatall/home-manager#nix-github-auth', then retry"
+	if private_revision=$(resolve_flake_revision "$private_token_flake"); then
+		private_flake=$private_token_flake
+		private_pin="/$private_revision"
+	else
+		say "could not read $private_token_flake with this machine's GitHub token; trying SSH" >&2
+		private_revision=$(resolve_flake_revision "$private_ssh_flake") ||
+			die "could not read the private flake with a GitHub token or SSH. Run nix-github-auth to save a token, or load your key with ssh-add and forward it with 'ssh -A'"
+		private_flake=$private_ssh_flake
+		private_pin="&rev=$private_revision"
+	fi
 	[[ "$private_revision" =~ ^[0-9a-f]{40}$ ]] || die "$private_flake did not resolve to a valid commit SHA"
-	private_flake_ref="$private_flake/$private_revision"
 fi
 
 if [ "$remote" = true ]; then
@@ -148,18 +164,18 @@ if [ "$remote" = true ]; then
 	[ "$module" != macbook-intel ] || module=macbook
 	pending_config=$(mktemp "$HOME/.home.nix.XXXXXX")
 	HM_REVISION=$revision HM_MODULE=$module HM_USERNAME=$user HM_HOME=$HOME \
-		HM_PRIVATE_FLAKE=$private_flake HM_PRIVATE_REVISION=$private_revision \
+		HM_PRIVATE_FLAKE=$private_flake HM_PRIVATE_PIN=$private_pin \
 		"$nix" --extra-experimental-features 'nix-command flakes' eval --impure --raw --expr "$(cat <<'NIX'
 let
   env = builtins.getEnv;
   # Quote paths/usernames as Nix strings, including literal ${...} in a path.
   quote = value: builtins.replaceStrings [ "\${" ] [ "\\\${" ] (builtins.toJSON value);
-  hasPrivate = env "HM_PRIVATE_REVISION" != "";
+  hasPrivate = env "HM_PRIVATE_PIN" != "";
   # hm_pull rewrites revision pins in place, so each stays on its own line.
   privateBinding = if hasPrivate then builtins.concatStringsSep "\n" [
     "  private = builtins.getFlake ("
     "    ${quote (env "HM_PRIVATE_FLAKE")}"
-    "    + ${quote "/${env "HM_PRIVATE_REVISION"}"}"
+    "    + ${quote (env "HM_PRIVATE_PIN")}"
     "  );"
     ""
   ] else "";
@@ -202,7 +218,7 @@ fi
 say "building homeConfigurations.$profile for $user ($HOME)"
 # shellcheck disable=SC2016 # Nix interpolation, values arrive via the environment.
 HM_FLAKE_DIR=$flake_dir HM_PROFILE=$profile HM_USERNAME=$user HM_HOME=$HOME HM_CONFIG_FILE=$config_file \
-	HM_PRIVATE_FLAKE_REF=$private_flake_ref \
+	HM_PRIVATE_FLAKE_REF=$private_flake$private_pin \
 	"$nix" --extra-experimental-features 'nix-command flakes' \
 	build --impure --out-link "$tmp/result" --expr '
 let
