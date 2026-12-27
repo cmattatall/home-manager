@@ -16,9 +16,9 @@ function loadPlugin() {
 test('guidance reaches every thread and turn without an editor or workspace', async () => {
   const { events } = loadPlugin()
   const start = events.get('agent.start')!
-  const first = await start({ thread: { id: 'T-first' } })
-  const second = await start({ thread: { id: 'T-second' } })
-  const resumed = await start({ thread: { id: 'T-first' } })
+  const first = await start({ message: 'Fix the parser', thread: { id: 'T-first' } })
+  const second = await start({ message: 'Fix the parser', thread: { id: 'T-second' } })
+  const resumed = await start({ message: 'Fix the parser', thread: { id: 'T-first' } })
 
   assert.equal(first.message.display, false)
   assert.match(first.message.content, /Do not use semicolons to join English clauses/)
@@ -40,41 +40,57 @@ test('guidance reaches every thread and turn without an editor or workspace', as
   assert.deepEqual(resumed, first)
 })
 
-test('desloppify submits a scoped cleanup and requires an active thread', async () => {
-  const { commands } = loadPlugin()
-  const messages: any[] = []
-  const notifications: string[] = []
-  const cleanup = commands.get('desloppify')!
-  await cleanup({ thread: { appendUserMessage: async (message) => messages.push(message) } })
+async function hiddenInstructions(message: string): Promise<string> {
+  const { events } = loadPlugin()
+  const result = await events.get('agent.start')!({ message, thread: { id: 'T-first' } })
+  return result.message.content
+}
 
-  assert.equal(messages.length, 1)
-  assert.equal(messages[0].type, 'user-message')
-  assert.match(messages[0].content, /preserving behavior and public contracts/)
-  assert.match(messages[0].content, /ask for the target rather than sweeping the repository/)
-  assert.match(messages[0].content, /Make comments terse/)
-  assert.match(messages[0].content, /remove non-local information/)
-  assert.match(messages[0].content, /run the relevant formatter, checks, and existing tests/)
-  assert.match(messages[0].content, /does not authorize committing, pushing, or deploying/)
+test('typing a cleanup command adds its request and input to the guidance', async () => {
+  const guidance = await hiddenInstructions('Fix the parser')
+  assert.ok(guidance.startsWith('\n\n'), 'hidden text stays separate from the prompt')
 
-  await cleanup({ ui: { notify: async (message) => notifications.push(message) } })
-  assert.deepEqual(notifications, ['Start or open a thread before running desloppify.'])
-  assert.equal(messages.length, 1)
-})
+  const cleanup = await hiddenInstructions('/desloppify')
+  assert.ok(cleanup.endsWith(guidance))
+  assert.match(cleanup, /preserving behavior and public contracts/)
+  assert.match(cleanup, /ask for the target rather than sweeping the repository/)
+  assert.match(cleanup, /Make comments terse/)
+  assert.match(cleanup, /remove non-local information/)
+  assert.match(cleanup, /run the relevant formatter, checks, and existing tests/)
+  assert.match(cleanup, /does not authorize committing, pushing, or deploying/)
+  assert.doesNotMatch(cleanup, /Requested scope and instructions/)
 
-test('selfdocumenting requests its bundled skill and requires an active thread', async () => {
-  const { commands } = loadPlugin()
-  const messages: any[] = []
-  const notifications: string[] = []
-  const selfDocumenting = commands.get('selfdocumenting')!
-  await selfDocumenting({ thread: { appendUserMessage: async (message) => messages.push(message) } })
-
-  assert.equal(messages.length, 1)
-  assert.equal(messages[0].type, 'user-message')
-  const requestedSkill = messages[0].content.match(/Load the (\S+) skill/)[1]
+  const selfDocumenting = await hiddenInstructions('  /selfdocumenting carl/fix-parser\nskip the tests \n')
+  assert.ok(selfDocumenting.endsWith(guidance))
+  assert.match(selfDocumenting, /\nRequested scope and instructions: carl\/fix-parser\nskip the tests\n\n/)
+  assert.doesNotMatch(selfDocumenting, /Desloppify the current work/)
+  const requestedSkill = selfDocumenting.match(/Load the (\S+) skill/)![1]
   const skill = await readFile(new URL(`../skills/${requestedSkill}/SKILL.md`, import.meta.url), 'utf8')
   assert.ok(skill.startsWith(`---\nname: ${requestedSkill}\n`))
+})
 
-  await selfDocumenting({ ui: { notify: async (message) => notifications.push(message) } })
-  assert.deepEqual(notifications, ['Start or open a thread before running selfdocumenting.'])
-  assert.equal(messages.length, 1)
+test('mentioning a command elsewhere or extending its name does not run it', async () => {
+  const guidance = await hiddenInstructions('Fix the parser')
+  for (const prompt of ['What does /desloppify do?', '/desloppify-all', '/selfdocumentingcode src', 'desloppify src']) {
+    assert.equal(await hiddenInstructions(prompt), guidance, prompt)
+  }
+})
+
+test('palette commands start a prompt for the user to finish and require a thread', async () => {
+  const { commands } = loadPlugin()
+  for (const name of ['desloppify', 'selfdocumenting']) {
+    const inserted: string[] = []
+    const notifications: string[] = []
+    const ui = {
+      insertPromptText: async (text: string) => inserted.push(text),
+      notify: async (text: string) => notifications.push(text),
+    }
+    await commands.get(name)!({ thread: { id: 'T-first' }, ui })
+    assert.deepEqual(inserted, [`/${name} `])
+    assert.deepEqual(notifications, [])
+
+    await commands.get(name)!({ ui })
+    assert.deepEqual(inserted, [`/${name} `])
+    assert.deepEqual(notifications, [`Start or open a thread before running ${name}.`])
+  }
 })

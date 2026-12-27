@@ -243,12 +243,7 @@ branches and existing PRs, and PR descriptions focused on each PR's own change.
 You can explicitly ask Amp to use `stacked-prs` for a follow-up.
 
 The independent desloppify plugin supplies readable-code and plain-English guidance on every
-turn, including the first, without requiring an editor connection. Run
-`code: desloppify` in Amp's command palette to simplify the current work without
-changing its behavior. The command does not authorize commits or pushes.
-
-Run `code: selfdocumenting`, or type `/selfdocumenting` with an optional scope in a
-prompt, to replace comments and long documentation with clear names and structure.
+turn, including the first, without requiring an editor connection.
 
 Amp feedback clears annotations only after a new matching user message is visible
 in the target thread. Queued feedback is checked automatically for up to five
@@ -277,6 +272,25 @@ authentication, and sending feedback are explicit actions, not installation step
 Read the [agent integration guide](nix/README.md#connect-an-agent-amp-claude-code-or-a-custom-harness),
 [editor help](nix/config/doc/rediff.txt), or [feature list](FEATURES.md) for details.
 Press **?** in the editor for help.
+
+### Clean up code in Amp
+
+- `/desloppify` simplifies code without changing its behavior.
+- `/selfdocumenting` replaces comments and long documentation with clear names and
+  structure.
+
+Start a prompt with either command, followed by an optional branch, path, PR link,
+or instructions. Without input, the command covers the current thread's work:
+
+```text
+/desloppify
+/selfdocumenting my-branch, skip the generated files
+```
+
+You can also choose `code: desloppify` or `code: selfdocumenting` in the command
+palette. It fills in the command for you to finish and send. Send commands while Amp
+is idle, because it treats a message sent during a turn as ordinary text. Neither
+command authorizes commits or pushes.
 
 ## Repository layout
 

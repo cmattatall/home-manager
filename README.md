@@ -509,10 +509,9 @@ the repository versions, including on the first installation. Make plugin change
 here and switch to apply them. Restart Amp to load updates.
 
 Both plugins are installed even when `programs.rediff.enable = false`.
-Desloppify supplies coding guidance on every turn, including the first. Use
-`code: desloppify` for a behavior-preserving cleanup of the active thread's work.
-Use `code: selfdocumenting`, or type `/selfdocumenting` with an optional scope, to
-cut comments, docstrings, and READMEs down to what readers need.
+Desloppify supplies coding guidance on every turn, including the first. It also
+adds the `/desloppify` and `/selfdocumenting`
+[cleanup commands](packages/readiff/README.md#clean-up-code-in-amp).
 To opt out of either plugin, set its file's `enable` option, for example:
 
 ```nix
