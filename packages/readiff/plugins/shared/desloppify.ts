@@ -17,6 +17,11 @@ Readable code
 - Add validation and recovery for concrete failure modes at real boundaries. Do not pile on nil checks for required dependencies, speculative input handling, silent fallbacks, or compatibility scaffolding without a supported requirement. Retain security protections, required validation, and documented fallback behavior. Simplify the design before adding machinery around it.
 - Give scripts explicit, named inputs when several arguments would otherwise be opaque or depend on hidden environment state. Prefer straightforward control flow over a clever parser or pipeline when it makes the operation easier to follow.
 
+State and types
+- Make invalid states unrepresentable. When only some combinations of fields are valid, model the valid ones as a single enum or tagged union, and keep each state's data inside that state. For example, replace \`is_loading\`, \`is_failed\`, and a nullable \`error\` with \`Loading | Failed(error) | Ready(data)\`. Keep separate booleans when every combination is valid.
+- Parse input once, at the boundary, into a type that can hold only valid values. Pass that type inward, and let the code behind the boundary rely on it without repeating the checks.
+- In a language without tagged unions, use its closest equivalent, such as an enum with constructors that build only valid values, a sealed interface, or a protobuf \`oneof\`.
+
 Self-documenting code
 - Write code without comments by default. Let names, types, and structure explain it, and use blank lines to separate logical steps.
 - Treat a comment that explains what something means as a sign of a weak name. Put the meaning, unit, or condition in the name, such as \`retry_delay_seconds\` in place of \`delay\` with a comment. Name literals, boolean arguments, and array indexes whose meaning is not obvious. Skip a variable or one-line helper whose name adds nothing.
@@ -54,6 +59,8 @@ export const cleanupRequest = `Desloppify the current work: simplify its structu
 Use any scope I have explicitly named. Otherwise inspect this thread's changes, including its uncommitted edits and branch diff against the appropriate base. Do not assume every change in a shared checkout belongs to this thread. If the scope cannot be identified, ask for the target rather than sweeping the repository.
 
 Read the surrounding code and relevant callers before editing. Apply the coding and writing preferences supplied by the plugin. Remove unnecessary concepts before polishing their syntax.
+
+Identify and remove implicit state machines. Look for booleans, nullable fields, status strings, or timestamps that together encode one state, and for code that checks them in combination. List the combinations the code can produce, then replace the group with one enum or tagged union that has a named case for each. Handle every case explicitly where the state is read, and delete the checks the type makes unnecessary. Where untyped or loosely typed input enters, parse it into the new type once. Wire formats, database schemas, and exported APIs keep their shape, so convert at that boundary and flag the better model as a proposal. When stored or incoming data can hold a contradictory combination, parse it into the state the code treats it as today, and report it.
 
 Make comments terse. Cut each one to the shortest wording that keeps its reason, and delete comments the code already makes clear. A comment describes only the code beside it. Remove implementation details that callers do not rely on, and remove non-local information such as other files, callers, tickets, threads, plans, and change history. Move a reason that belongs elsewhere to the code that owns it or to the commit message.
 
