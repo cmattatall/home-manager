@@ -15,6 +15,10 @@
         source = ../packages/readiff/plugins/amp/skills/stacked-prs;
         force = true;
       };
+      home.file.".config/agents/skills/selfdocumenting" = {
+        source = ../packages/readiff/plugins/amp/skills/selfdocumenting;
+        force = true;
+      };
       home.file.".config/amp/plugins/desloppify.ts" = {
         source = "${../packages/readiff/plugins}/amp/desloppify.ts";
         force = true;

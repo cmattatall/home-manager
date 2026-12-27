@@ -92,6 +92,9 @@ in
     home.file.".config/agents/skills/stacked-prs" = lib.mkIf cfg.ampPlugin.enable {
       source = ../plugins/amp/skills/stacked-prs;
     };
+    home.file.".config/agents/skills/selfdocumenting" = lib.mkIf cfg.ampPlugin.enable {
+      source = ../plugins/amp/skills/selfdocumenting;
+    };
     home.file.".config/amp/plugins/desloppify.ts" = lib.mkIf cfg.ampPlugin.enable {
       source = "${../plugins}/amp/desloppify.ts";
     };

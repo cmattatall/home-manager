@@ -247,6 +247,9 @@ turn, including the first, without requiring an editor connection. Run
 `code: desloppify` in Amp's command palette to simplify the current work without
 changing its behavior. The command does not authorize commits or pushes.
 
+Run `code: selfdocumenting`, or type `/selfdocumenting` with an optional scope in a
+prompt, to replace comments and long documentation with clear names and structure.
+
 Amp feedback clears annotations only after a new matching user message is visible
 in the target thread. Queued feedback is checked automatically for up to five
 minutes; confirmation also updates an open annotation panel without losing its

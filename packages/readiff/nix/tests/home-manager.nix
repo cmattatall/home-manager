@@ -71,6 +71,7 @@ assert !(aliased.home.file ? ".config/amp/plugins/rediff.ts");
 assert !(aliased.home.file ? ".config/amp/plugins/readiff.ts");
 assert !(aliased.home.file ? ".config/amp/plugins/desloppify.ts");
 assert !(aliased.home.file ? ".config/agents/skills/stacked-prs");
+assert !(aliased.home.file ? ".config/agents/skills/selfdocumenting");
 assert !(ampEnabled.home.file ? ".config/amp/plugins/rediff.ts");
 assert
   builtins.readFile ampEnabled.home.file.".config/amp/plugins/readiff.ts".source
@@ -81,6 +82,10 @@ assert
 assert
   builtins.readFile (ampEnabled.home.file.".config/agents/skills/stacked-prs".source + "/SKILL.md")
   == builtins.readFile ../../plugins/amp/skills/stacked-prs/SKILL.md;
+assert
+  builtins.readFile (
+    ampEnabled.home.file.".config/agents/skills/selfdocumenting".source + "/SKILL.md"
+  ) == builtins.readFile ../../plugins/amp/skills/selfdocumenting/SKILL.md;
 assert !(aliased.home.file ? ".omp/agent/extensions/rediff.ts");
 assert !(aliased.home.file ? ".omp/agent/extensions/desloppify.ts");
 assert !(aliased.home.file ? ".omp/agent/shared");

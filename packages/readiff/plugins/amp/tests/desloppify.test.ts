@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import plugin from '../desloppify.ts'
 
@@ -57,5 +58,23 @@ test('desloppify submits a scoped cleanup and requires an active thread', async 
 
   await cleanup({ ui: { notify: async (message) => notifications.push(message) } })
   assert.deepEqual(notifications, ['Start or open a thread before running desloppify.'])
+  assert.equal(messages.length, 1)
+})
+
+test('selfdocumenting requests its bundled skill and requires an active thread', async () => {
+  const { commands } = loadPlugin()
+  const messages: any[] = []
+  const notifications: string[] = []
+  const selfDocumenting = commands.get('selfdocumenting')!
+  await selfDocumenting({ thread: { appendUserMessage: async (message) => messages.push(message) } })
+
+  assert.equal(messages.length, 1)
+  assert.equal(messages[0].type, 'user-message')
+  const requestedSkill = messages[0].content.match(/Load the (\S+) skill/)[1]
+  const skill = await readFile(new URL(`../skills/${requestedSkill}/SKILL.md`, import.meta.url), 'utf8')
+  assert.ok(skill.startsWith(`---\nname: ${requestedSkill}\n`))
+
+  await selfDocumenting({ ui: { notify: async (message) => notifications.push(message) } })
+  assert.deepEqual(notifications, ['Start or open a thread before running selfdocumenting.'])
   assert.equal(messages.length, 1)
 })

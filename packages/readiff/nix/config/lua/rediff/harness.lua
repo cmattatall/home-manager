@@ -1334,8 +1334,8 @@ function M.install(provider)
 	local prompt = "Install readiff.ts and desloppify.ts in "
 		.. directory
 		.. "?\n"
-		.. "Desloppify adds coding guidance on every turn and a cleanup command.\n"
-		.. "Install the stacked-prs skill in ~/.config/agents/skills/.\n"
+		.. "Desloppify adds coding guidance on every turn and cleanup commands.\n"
+		.. "Install the stacked-prs and selfdocumenting skills in ~/.config/agents/skills/.\n"
 		.. "Enable Ctrl+L and Esc Esc to interrupt Amp in ~/.config/amp/settings.json.\n"
 		.. "In the Amp pane, Ctrl+L sends Escape: once to go back, twice to interrupt.\n"
 		.. "This does not install the Amp CLI.\n"

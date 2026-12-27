@@ -12,6 +12,7 @@ bash "$installer"
 cmp "$source_dir/readiff.ts" "$plugins/readiff.ts"
 cmp "$source_dir/desloppify.ts" "$plugins/desloppify.ts"
 cmp "$source_dir/skills/stacked-prs/SKILL.md" "$skill_dir/SKILL.md"
+cmp "$source_dir/skills/selfdocumenting/SKILL.md" "$HOME/.config/agents/skills/selfdocumenting/SKILL.md"
 settings="$HOME/.config/amp/settings.json"
 for name in desloppify branch-split; do
     cmp "$source_dir/../shared/$name.ts" "$plugins/../shared/$name.ts"
@@ -33,6 +34,7 @@ bash "$installer"
 cmp "$source_dir/readiff.ts" "$plugins/readiff.ts"
 cmp "$source_dir/desloppify.ts" "$plugins/desloppify.ts"
 cmp "$source_dir/skills/stacked-prs/SKILL.md" "$skill_dir/SKILL.md"
+cmp "$source_dir/skills/selfdocumenting/SKILL.md" "$HOME/.config/agents/skills/selfdocumenting/SKILL.md"
 test ! -e "$plugins/rediff.ts"
 backups=("$HOME"/.config/amp/plugin-backups/readiff-migration.*/rediff.ts)
 test "${#backups[@]}" -eq 1
