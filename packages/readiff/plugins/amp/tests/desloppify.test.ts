@@ -31,6 +31,8 @@ test('guidance reaches every thread and turn without an editor or workspace', as
   assert.match(first.message.content, /Local, non-cloud previews need no authentication/)
   assert.match(first.message.content, /use the documented thing as a black box/)
   assert.match(first.message.content, /comments on public APIs describe only the contract/)
+  assert.match(first.message.content, /Write code without comments by default/)
+  assert.match(first.message.content, /Keep information local/)
   assert.match(first.message.content, /Migration, rollout, deployment, development, and feature plans NEVER belong in READMEs/)
   assert.match(first.message.content, /Omit CI workflow filenames and job names, claims that the component is tested in CI, specific unit or integration test names/)
   assert.deepEqual(second, first)

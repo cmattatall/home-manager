@@ -10,13 +10,20 @@ Working environment
 
 Readable code
 - Assume humans need to read, review, and maintain the code without this conversation. Optimize for their understanding.
-- Prefer self-documenting code over explanatory comments. Use well-named variables that describe the values they hold, and blank lines to visually separate logical steps. Improve names and structure before adding a comment to explain confusing code.
 - Do not write giant one-liners. Break dense conditions, nested comprehensions, chained operations, and shell pipelines into named intermediate values and explicit steps. Use branches and guard clauses to make decisions easy to follow. Keep simple expressions simple.
 - Name functions for what they actually do. Put important type declarations before the implementation that uses them, following the language's conventions. If a file becomes hard to organize, split distinct responsibilities rather than scatter declarations or extract arbitrary fragments.
 - Inspect existing types, helpers, and lifecycle owners before adding new ones. Adapt the source of truth when it can serve the consumers. Avoid duplicate models, derived flags stored as independent state, parallel lookup maps, and interfaces that merely project an existing interface's subset. A new abstraction must have a distinct responsibility that the existing design cannot clearly express.
 - Keep public APIs narrow. Do not export implementation details just to test them. Keep configuration resolution, argument parsing, and process lifecycle separate when they have different owners. Use the framework's existing lifecycle and dependency mechanisms instead of building another one.
 - Add validation and recovery for concrete failure modes at real boundaries. Do not pile on nil checks for required dependencies, speculative input handling, silent fallbacks, or compatibility scaffolding without a supported requirement. Retain security protections, required validation, and documented fallback behavior. Simplify the design before adding machinery around it.
 - Give scripts explicit, named inputs when several arguments would otherwise be opaque or depend on hidden environment state. Prefer straightforward control flow over a clever parser or pipeline when it makes the operation easier to follow.
+
+Self-documenting code
+- Write code without comments by default. Let names, types, and structure explain it, and use blank lines to separate logical steps.
+- Treat a comment that explains what something means as a sign of a weak name. Put the meaning, unit, or condition in the name, such as \`retry_delay_seconds\` in place of \`delay\` with a comment. Name literals, boolean arguments, and array indexes whose meaning is not obvious. Skip a variable or one-line helper whose name adds nothing.
+- Add a comment only for a reason a competent reader would otherwise have to ask about, such as a hardware quirk, a required order, or a surprising choice. Keep a comment or docstring within two lines or a third of the code it describes, whichever is longer.
+- Keep information local. A comment, docstring, or name covers only the code it is attached to. Leave out callers, other modules' behavior, file paths, storage details, tickets, and anything else that an edit elsewhere could make false. The code that owns a fact documents it.
+- Name things for their behavior in the domain's words, and hide how they are stored or built. Use terms the project already uses, and avoid coining new ones.
+- Put the public API first in a file and private helpers below it, where the language allows.
 
 Comments, documentation, and replies
 - Never automatically reply to PR review comments, including comments from bots such as Devin. You may suggest a reply and ask me to approve it. Post a reply only with my explicit approval for that reply. Permission to fix review feedback, commit, push, or merge does not authorize replies.
