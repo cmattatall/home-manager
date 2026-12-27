@@ -11,7 +11,7 @@ The code is done when a reader who knows the language and the domain understands
 
 Use the files, directories, commits, or PR the user named. Otherwise use this thread's changes: uncommitted edits plus the branch diff against its base. Leave comments and docs outside those changes alone.
 
-Keep behavior the same. Rename private symbols where the current name misleads or needs a comment, and update every use. Names that other systems or released callers depend on, such as wire fields, JSON keys, database columns, CLI flags, and exported APIs, need the user's approval unless this same unmerged change introduced them. Code that was moved or extracted keeps its existing callers, so treat its exported names as released. List those as proposed renames.
+Keep behavior the same. Rename a symbol where the current name misleads or needs a comment, and update every use. This includes exported symbols whose callers are all in this repository. Names used outside this repository, such as wire fields, JSON keys, database columns, CLI flags, published APIs, and parameters callers can pass by keyword, need the user's approval unless this same unmerged change introduced them. Treat a name as used outside when you cannot tell, including in code that was moved or extracted. List those as proposed renames.
 
 ## Review every comment and docstring in scope
 
@@ -28,7 +28,22 @@ A comment on a workaround names the affected version and the condition or date f
 
 Leave TODO and FIXME markers, license headers, lint suppressions, deprecation notices, and requirement or safety tags in place.
 
-Names follow the same locality rule. A name describes behavior in the domain's words and hides how it is stored or built: `groupMembers` rather than `groupMembershipJoinRows`. Replace a term the project does not already use, because its readers will ask what it means.
+## Choose names and signatures that last
+
+A name or signature states the role the code plays in the domain. It should stay correct when the implementation, vendor, hardware, storage, or only current caller changes. `groupMembers` survives a schema change that `groupMembershipJoinRows` does not.
+
+Before renaming, find where the code is heading. Read the user's messages in this thread, nearby TODOs, design docs, open issues, sibling implementations, and recent commits. Then test each name and signature against the likely next step, such as a second vendor, another device type, or a new caller:
+
+- Name the capability: `storeAttachment` in place of `uploadToS3Bucket`.
+- Pass and return domain types: `Recipient` in place of a Slack channel ID. Keep vendor types inside the code that talks to the vendor.
+- Use the terms of the intended design when it has already chosen them.
+- Keep a specific name when the specific thing is the point, such as `parseRfc3339` or the `S3AttachmentStore` behind a general interface.
+
+The name must also be true today. A function that handles one device type should not claim to handle all of them. Leave out parameters, options, and abstractions for cases that do not exist yet. Keep plans out of names and comments, so avoid words such as `new`, `legacy`, `v2`, and `temporary`.
+
+When the direction is unclear and the choice would be costly to reverse, such as a name used outside this repository, keep the current name and ask the user which direction they intend.
+
+Replace a term the project does not already use, because its readers will ask what it means.
 
 ## Examples
 
@@ -109,4 +124,4 @@ Write each remaining sentence the way an engineer would say it to a teammate, in
 
 Reread the final diff once more as its reviewer. For each comment that remains, name what a reader would lose without it, and delete it when the answer is nothing. The usual failure of this task is stopping after one pass with comments that are shorter and still unnecessary.
 
-Run the formatter, linters, and tests that cover the renamed code. Report the renames, the proposed renames that need approval, and any fact you removed that has no other home. Commit or push only when the user asks.
+Run the formatter, linters, and tests that cover the renamed code. Report the renames, the direction you assumed for them and where you found it, the proposed renames that need approval, and any fact you removed that has no other home. Commit or push only when the user asks.
