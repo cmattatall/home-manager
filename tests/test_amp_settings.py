@@ -19,7 +19,7 @@ class AmpPluginsTest(unittest.TestCase):
     def test_profiles_install_both_plugins_with_or_without_editor(self):
         expression = """
             let
-              flake = builtins.getFlake ("path:" + toString ./.);
+              flake = builtins.getFlake ("git+file://" + toString ./.);
               plugins = home: flake.inputs.nixpkgs.lib.genAttrs [ "readiff" "desloppify" ] (name:
                 let file = home.config.home.file.".config/amp/plugins/${name}.ts";
                 in {
