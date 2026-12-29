@@ -494,8 +494,9 @@ Intel macOS uses Nix's source-built Arm cross-compiler because the pinned Arm
 binary distribution no longer supports that host; the first build may be slow.
 
 Amp is the Nixpkgs `amp-cli` package, not a plugin or installation hook from
-readiff. Nixpkgs disables Amp's background updater; update the flake lockfile
-and activate to change its version. Run `amp login` on a new machine. Existing
+readiff. Its background updater is disabled. To change its version, update the
+version and hashes in `modules/amp.nix` and activate. Intel macOS uses the version
+from the stable Nixpkgs pin. Run `amp login` on a new machine. Existing
 Amp binaries, settings, and credentials are not deleted; use `type -a amp` to
 check for a standalone installation ahead of `~/.nix-profile/bin` on `PATH`.
 Only Amp and Vagrant are allowed as unfree packages, not every unfree package.

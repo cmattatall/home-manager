@@ -1,4 +1,4 @@
-{ inputs, config, ... }:
+{ config, ... }:
 let
   homeModules = config.flake.modules.homeManager;
 in
@@ -10,12 +10,6 @@ in
       pkgs,
       ...
     }:
-    let
-      unstable = import inputs.nixpkgs-unstable {
-        system = pkgs.stdenv.hostPlatform.system;
-        config.allowUnfreePredicate = pkg: lib.getName pkg == "amp-cli";
-      };
-    in
     {
       imports = [ homeModules.default ];
 
@@ -25,10 +19,6 @@ in
         automatic = true;
         dates = "daily";
       };
-      # Apple Silicon uses unstable for a newer Amp release.
-      nixpkgs.overlays = [
-        (_: prev: lib.optionalAttrs prev.stdenv.hostPlatform.isAarch64 { amp-cli = unstable.amp-cli; })
-      ];
       programs.direnv = {
         enable = true;
         enableZshIntegration = true;

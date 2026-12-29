@@ -1,11 +1,10 @@
-{ inputs, config, ... }:
+{ config, ... }:
 let
   homeModules = config.flake.modules.homeManager;
 in
 {
   flake.modules.homeManager.development-node =
     {
-      lib,
       pkgs,
       ...
     }:
@@ -13,17 +12,6 @@ in
       imports = [ homeModules.default ];
 
       home.sessionPath = [ "$HOME/.local/bin" ];
-
-      # Keep Amp current without moving the rest of the profile off stable.
-      nixpkgs.overlays = [
-        (_: prev: {
-          amp-cli =
-            (import inputs.nixpkgs-unstable {
-              system = prev.stdenv.hostPlatform.system;
-              config.allowUnfreePredicate = pkg: lib.getName pkg == "amp-cli";
-            }).amp-cli;
-        })
-      ];
 
       home.packages = [
         pkgs.screen
